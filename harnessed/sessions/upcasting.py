@@ -1,6 +1,7 @@
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import cache
 
 from pydantic import BeforeValidator, TypeAdapter, ValidationError
 
@@ -54,7 +55,8 @@ class DocumentFormat:
             self.children(document)
         return document
 
-    def decode[T](self, adapter: TypeAdapter[T], payload: str | bytes) -> T:
+    def decode[T](self, kind: type[T], payload: str | bytes) -> T:
+        adapter = _adapter(kind)
         try:
             try:
                 return adapter.validate_json(payload)
@@ -78,3 +80,9 @@ class DocumentFormat:
             return json.dumps(dict(payload), allow_nan=False)
         except (TypeError, ValueError) as error:
             raise SessionFormatError(f"Invalid {self.name}") from error
+
+
+@cache
+def _adapter[T](kind: type[T]) -> TypeAdapter[T]:
+    # Building an adapter costs about as much as validating one journal entry.
+    return TypeAdapter(kind)
