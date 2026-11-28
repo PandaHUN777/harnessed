@@ -1,8 +1,8 @@
 # Smelt policy and adoption feedback
 
-Harnessed pins `smelt-cli` 0.18.0 in the development group. The executable
+Harnessed pins `smelt-cli` 0.20.0 in the development group. The executable
 policy in `smelt.yaml` complements Ruff, ty, runtime tests and the architecture
-suite. [Smelt 0.18.0 release](https://github.com/mathisarends/smelt/releases/tag/v0.18.0)
+suite. [Smelt 0.20.0 release](https://github.com/mathisarends/smelt/releases/tag/v0.20.0)
 
 ## Architecture policy
 
@@ -57,11 +57,11 @@ package-specific settings under `style.overrides`. Rule selectors use canonical
 
 | Severity | Policy |
 | --- | --- |
-| Error | Import cycles, foreign private access, unused public surface and source conventions such as explicit enum values, duration units, YAML filenames, named inline calculations, no mutable collection fields in frozen dataclasses, at most twelve private top-level definitions per module, reasons on every tool suppression and no comments or docstrings that only restate a name. |
+| Error | Import cycles, foreign private access, unused public surface and source conventions such as explicit enum values, duration units, YAML filenames, named inline calculations, no mutable collection fields in frozen dataclasses, at most twelve private top-level definitions per module, reasons on every tool suppression and no comments or docstrings that only restate a name, and `Error` suffixes in place of `Exception` and `errors` for exception modules. |
 | Error | Test quality checks cover private access, patch targets, observable outcomes, bounded waits, awaited mocks, deterministic data and tracked skip reasons. At most three patches per test. Architecture and executable example tests run without mocks. |
 | Error (package policy) | `complexity/excess-comprehension-loops` allows one loop and `complexity/excess-constructor-decisions` allows two decisions in `models.pydantic_ai`, `plugins.mcp` and `integrations.sandbox.worker`. |
-| Warning | `imports/excess-package-imports`, parameters beyond the third positional one, unused inline suppressions, logger placement and package re-export spelling. |
-| Hint | Facade gaps, re-export-only modules, inline generic parameters, attribute depth, method calls on inline constructors, mutation in stateful dataclasses, loop-invariant collections, independent test cases, and comprehension and constructor complexity outside the stricter packages. |
+| Warning | `imports/excess-package-imports`, parameters beyond the third positional one, unused inline suppressions, logger placement, package re-export spelling and re-exports that bypass an immediate subpackage's initializer. |
+| Hint | Facade gaps, re-export-only modules, inline generic parameters, attribute depth, method calls on inline constructors, mutation in stateful dataclasses, loop-invariant collections, independent test cases, repeated parameter groups, reflective access to declared attributes, and comprehension and constructor complexity outside the stricter packages. |
 
 Hooks and CI use `--fail-on warning`, so metadata warnings such as unused
 suppressions fail too. Optional defaults select a fallback only for `None`;
@@ -102,7 +102,7 @@ The catalog review leaves these rules inactive for the current project.
 | Rules | Project policy |
 | --- | --- |
 | `ARC002`, `ARC006` | The layer map and architecture tests cover plugin independence and internal imports from the SDK. The project has no feature-layer map or standalone composition root. |
-| `ARC009`, `ARC010` | Harnessed is a single uv project. |
+| `ARC009`, `ARC010`, `LAY013` | Harnessed is a single uv project. |
 | `ARC012` | Strict coverage already requires an architectural assignment for production source. |
 | `IMP002` | Layer boundaries and the tool package's fan-out threshold cover import coupling where the expected dependency is known. |
 | `LAY002`, `LAY003` | Docstrings describe useful module contracts. Private module names distinguish implementation modules such as the sandbox worker client. |
@@ -163,6 +163,30 @@ uv run smelt config schema > .smelt.schema.json
 The bundled Smelt agent skill is vendored under `.agents/skills/smelt`. Refresh
 it with `uv run smelt skill install --force` after each Smelt upgrade so its
 reference matches the pinned version.
+
+## Review after the 0.20.0 upgrade
+
+The upgrade from 0.18.0 reviews the new rules in 0.19.0 and the expanded
+definition-order check in 0.20.0.
+
+| Rule | Severity and repository decision |
+| --- | --- |
+| `MOD013` `modeling/prefer-error-name` | Error. Use `Error` in place of the `Exception` suffix and `errors` for exception modules. The initial check passed. |
+| `VIS011` `visibility/deep-package-reexport` | Warning. Review a facade that bypasses its immediate subpackage for ownership and import cycles. The SDK root uses a lazy export table. The trial found no eager re-export violations. |
+| `IDM009` `idioms/redundant-getattr` | Hint. Prefer typed access when the attribute is guaranteed. The three findings in the standalone kernel keep the class-name and empty hook/registration fallbacks for subclasses whose constructors skip `PluginBase.__init__`. |
+| `CPX009` `complexity/duplicate-parameter-group` | Hint. The initial group belongs to the public `Session.run`, `submit` and `stream` signatures. Their keyword options and typed overloads are part of the SDK contract. |
+| `LAY013` `layout/workspace-layout-convention` | Inactive. It checks package placement in uv workspaces. |
+
+The wider `IDM002` check reports adjacent type guards in JSON freezing, now
+expressed as one `match` that preserves case priority and validation. The wider
+`LAY004` check places the sandbox worker's abstract operations and the Rules
+plugin's public hooks and lifecycle method before their private helpers. The
+relative order of both rule hooks is preserved.
+
+A single-rule text check now groups related findings. Use `--verbose` for
+per-finding evidence or the existing `concise` and `json` formats for automation.
+
+[Upstream upgrade guide](https://github.com/mathisarends/smelt/blob/v0.20.0/docs/upgrading.md)
 
 ## Review after the 0.18.0 upgrade
 

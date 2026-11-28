@@ -20,18 +20,20 @@ VALUE_CONFIG = ConfigDict(
 
 def freeze(value: Any) -> Any:
     """Return a lossless JSON value as nested tuples and read-only mappings."""
-    if value is None or isinstance(value, str | bool | int):
-        return value
-    if isinstance(value, float) and math.isfinite(value):
-        return value
-    if isinstance(value, Mapping):
-        if any(not isinstance(key, str) for key in value):
-            raise TypeError("JSON object keys must be strings")
-        frozen = {key: freeze(item) for key, item in value.items()}
-        return MappingProxyType(frozen)
-    if isinstance(value, list | tuple):
-        return tuple(freeze(item) for item in value)
-    raise TypeError(f"Not a lossless JSON value: {type(value).__name__}")
+    match value:
+        case None | str() | bool() | int():
+            return value
+        case float() if math.isfinite(value):
+            return value
+        case Mapping():
+            if any(not isinstance(key, str) for key in value):
+                raise TypeError("JSON object keys must be strings")
+            frozen = {key: freeze(item) for key, item in value.items()}
+            return MappingProxyType(frozen)
+        case list() | tuple():
+            return tuple(freeze(item) for item in value)
+        case _:
+            raise TypeError(f"Not a lossless JSON value: {type(value).__name__}")
 
 
 def to_dict(value: Any) -> Any:
