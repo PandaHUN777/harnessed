@@ -224,6 +224,7 @@ rules:
   visibility/excess-private-definitions: {severity: error, max: 12}
   # Naming and types
   modeling/forbidden-base-class-affix: error
+  modeling/prefer-error-name: error
   modeling/redundant-str-enum-value: error
   modeling/str-enum-value-convention: error
   modeling/prefer-str-enum-discriminator: error
@@ -237,6 +238,7 @@ rules:
   visibility/test-only-public-function: error
   visibility/test-only-public-attribute: error
   visibility/reexport-convention: warning
+  visibility/deep-package-reexport: warning
   # Tests
   tests/private-access: error
   tests/forbidden-mock: error
@@ -250,10 +252,12 @@ rules:
   tests/missing-skip-reason: error
   # Design reviews
   complexity/excess-attribute-depth: hint
+  complexity/duplicate-parameter-group: hint
   complexity/inline-constructor-receiver: hint
   tests/independent-case-loop: hint
   modeling/dataclass-field-mutation: hint
   idioms/loop-invariant-collection: hint
+  idioms/redundant-getattr: hint
   complexity/excess-comprehension-loops: {severity: hint, max: 1}
   complexity/excess-constructor-decisions: {severity: hint, max: 2}
   layout/reexport-only-module: hint

@@ -30,23 +30,6 @@ class WorkerRuntime(ABC):
     def file_system(self) -> FileSystemBackend:
         return self._services()
 
-    def _begin_start(self, config: SandboxConfig) -> WorkerClient:
-        if self._state is not RuntimeState.NEW:
-            raise SandboxError(f"Sandbox cannot start from state {self._state}")
-        self._state = RuntimeState.STARTING
-        self._client = WorkerClient(self, config)
-        return self._client
-
-    def _services(self) -> WorkerClient:
-        if self._state is not RuntimeState.READY or self._client is None:
-            raise SandboxError(f"Sandbox is not ready: {self._state}")
-        return self._client
-
-    def _mark_ready(self) -> None:
-        if self._state is not RuntimeState.STARTING:
-            raise SandboxError(f"Sandbox stopped during startup: {self._state}")
-        self._state = RuntimeState.READY
-
     @abstractmethod
     async def start(self, config: SandboxConfig) -> None:
         """Start and verify the isolated worker before marking its services ready."""
@@ -63,3 +46,20 @@ class WorkerRuntime(ABC):
     async def aclose(self) -> None:
         """Idempotently stop the worker and invalidate its services after cleanup."""
         ...
+
+    def _begin_start(self, config: SandboxConfig) -> WorkerClient:
+        if self._state is not RuntimeState.NEW:
+            raise SandboxError(f"Sandbox cannot start from state {self._state}")
+        self._state = RuntimeState.STARTING
+        self._client = WorkerClient(self, config)
+        return self._client
+
+    def _services(self) -> WorkerClient:
+        if self._state is not RuntimeState.READY or self._client is None:
+            raise SandboxError(f"Sandbox is not ready: {self._state}")
+        return self._client
+
+    def _mark_ready(self) -> None:
+        if self._state is not RuntimeState.STARTING:
+            raise SandboxError(f"Sandbox stopped during startup: {self._state}")
+        self._state = RuntimeState.READY

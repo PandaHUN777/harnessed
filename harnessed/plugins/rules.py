@@ -171,26 +171,6 @@ class Rules(Plugin):
         instance.rules = self.rules
         return instance
 
-    def _count(
-        self,
-        index: int,
-        rule: Rule,
-        call: ToolCall,
-        *,
-        tool: ToolInfo | None,
-        result: ToolResult,
-        matched: bool | None = None,
-    ) -> tuple[tuple[int, str] | None, int]:
-        if not rule.selects(tool):
-            return None, 0
-        arguments = call.command or json.dumps(to_dict(call.arguments), sort_keys=True)
-        key = (index, json.dumps([call.name, arguments], ensure_ascii=False))
-        if matched is None:
-            matched = rule.matches(call, result, self.counter)
-        self._counts[key] = self._counts[key] + 1 if matched else 0
-        self._last_counts[index] = self._counts[key]
-        return key, self._counts[key]
-
     @hook(ReviewToolResult)
     async def review(
         self,
@@ -231,18 +211,6 @@ class Rules(Plugin):
                     await self.inbox.steer(user(text))
         return replace(result, rule_matches=tuple(matches))
 
-    async def _remember(self, rule_id: str, text: str) -> None:
-        await self.context.update(lambda facts: facts | {rule_id: text})
-
-    async def _forget(self, rule_ids: Iterable[str]) -> None:
-        stale = frozenset(rule_ids)
-        if stale & self.context.get().keys():
-            await self.context.update(
-                lambda facts: {
-                    rule_id: text for rule_id, text in facts.items() if rule_id not in stale
-                }
-            )
-
     @override
     async def teardown(self, scope: PluginScope) -> None:
         await self._forget(f"{self.name}:{index}" for index in range(len(self.rules)))
@@ -261,3 +229,35 @@ class Rules(Plugin):
             if text is not None:
                 request = request.append_message(UserMessage(text, id=f"rule:{rule_id}"))
         return request
+
+    def _count(
+        self,
+        index: int,
+        rule: Rule,
+        call: ToolCall,
+        *,
+        tool: ToolInfo | None,
+        result: ToolResult,
+        matched: bool | None = None,
+    ) -> tuple[tuple[int, str] | None, int]:
+        if not rule.selects(tool):
+            return None, 0
+        arguments = call.command or json.dumps(to_dict(call.arguments), sort_keys=True)
+        key = (index, json.dumps([call.name, arguments], ensure_ascii=False))
+        if matched is None:
+            matched = rule.matches(call, result, self.counter)
+        self._counts[key] = self._counts[key] + 1 if matched else 0
+        self._last_counts[index] = self._counts[key]
+        return key, self._counts[key]
+
+    async def _remember(self, rule_id: str, text: str) -> None:
+        await self.context.update(lambda facts: facts | {rule_id: text})
+
+    async def _forget(self, rule_ids: Iterable[str]) -> None:
+        stale = frozenset(rule_ids)
+        if stale & self.context.get().keys():
+            await self.context.update(
+                lambda facts: {
+                    rule_id: text for rule_id, text in facts.items() if rule_id not in stale
+                }
+            )
