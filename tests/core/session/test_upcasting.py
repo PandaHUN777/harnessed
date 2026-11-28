@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel
 
 from harnessed import Agent, Plugin, tool
 from harnessed.errors import SessionFormatError
@@ -34,13 +34,12 @@ def test_document_reader_applies_each_successive_step_and_validates_the_result()
         return {"message": document["text"]}
 
     reader = DocumentFormat("example", 1, (first, second))
-    adapter = TypeAdapter(Current)
-    result = reader.decode(adapter, '{"version":1,"content":"hello"}')
+    result = reader.decode(Current, '{"version":1,"content":"hello"}')
     assert result == Current(version=3, message="hello")
-    assert reader.decode(adapter, '{"version":2,"text":"hello"}') == result
-    assert reader.decode(adapter, result.model_dump_json()) == result
+    assert reader.decode(Current, '{"version":2,"text":"hello"}') == result
+    assert reader.decode(Current, result.model_dump_json()) == result
     with pytest.raises(SessionFormatError):
-        reader.decode(adapter, '{"version":1,"content":[]}')
+        reader.decode(Current, '{"version":1,"content":[]}')
 
 
 def test_frozen_v6_recovery_matches_separately_stored_documents():

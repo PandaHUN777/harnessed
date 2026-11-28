@@ -122,7 +122,7 @@ class SessionRecovery:
     @classmethod
     def from_json(cls, payload: str | bytes) -> Self:
         """Validate structural data without needing application event classes."""
-        return RECOVERY.decode(TypeAdapter(cls), payload)
+        return RECOVERY.decode(cls, payload)
 
 
 def _check_open_turn(events: tuple[JournalEvent, ...]) -> None:

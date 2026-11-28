@@ -183,7 +183,7 @@ class SessionState:
     @classmethod
     def from_json(cls, payload: str | bytes) -> Self:
         """Validate the current canonical format, including resource integrity."""
-        return STATE.decode(TypeAdapter(cls), payload)
+        return STATE.decode(cls, payload)
 
     def _check_links(self) -> None:
         if len({child.id for child in self.children}) != len(self.children) or len(

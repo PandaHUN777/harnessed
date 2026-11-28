@@ -177,7 +177,7 @@ class SessionSnapshot:
     @classmethod
     def from_json(cls, payload: str | bytes) -> Self:
         """Validate a document returned by ``to_json``."""
-        return SNAPSHOT.decode(TypeAdapter(cls), payload)
+        return SNAPSHOT.decode(cls, payload)
 
 
 @dataclass(frozen=True, config=STORAGE_CONFIG)
@@ -225,7 +225,7 @@ class JournalEntry:
     @classmethod
     def from_json(cls, payload: str | bytes) -> Self:
         """Validate a document returned by ``to_json``."""
-        return ENTRY.decode(TypeAdapter(cls), payload)
+        return ENTRY.decode(cls, payload)
 
 
 class MessageReferences:
