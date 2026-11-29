@@ -89,6 +89,23 @@ Candidates:
 - A fixed dispatch tool for extension tools, which keeps the tool catalog stable
   at the cost of native tool schemas.
 
+## Composition follow-ups
+
+`Harness` takes an explicit plugin list, and `Agent` is a shorthand over it. The
+model, system prompt, approvals, context policy and loop fill slots.
+Two slots are not yet replaceable by an independent implementation. Candidates:
+
+- A loop contract. `AgentLoop` still builds the whole session runtime, so another
+  loop cannot fill the slot. The contract would cover the turn strategy and hand
+  a loop the step, tool and model building blocks that write the journal, so
+  recovery keeps working. A session would read the loop once per turn.
+- A context strategy contract. `Context` publishes settings; compaction and
+  metering are still built by the session.
+
+Tool visibility and tool execution stay hooks (`PrepareRequest`, `ExecuteTool`),
+because replacing the executor would also replace approval checks and tool
+records.
+
 ## Application-level scope
 
 UI applications, RAG and evaluation systems are not part of the initial SDK scope.
@@ -124,6 +141,10 @@ question and the turn ends, so the user answers in the next run.
   approvers are supported; synchronous tools run in a worker thread.
 - Applications compose their own agents from plugins. There are no built-in
   presets, legacy facade aliases or native provider clients to restore.
+- `Agent` adds no capability to `Harness`: each argument places one plugin, and
+  `agent.describe()` lists all of them. The session log, tool registry, system
+  prompt store, token counter and skill tools are the fixed vocabulary and are
+  not listed.
 - SDK failures, including `ToolNameConflict` and `ContextBudgetExceeded`, derive
   from `HarnessedError` and are importable from `harnessed.errors`.
 - Provider context windows come from native profile metadata or explicit

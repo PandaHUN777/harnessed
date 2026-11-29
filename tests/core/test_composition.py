@@ -18,11 +18,23 @@ class Extra(Plugin):
     pass
 
 
+# Agent places a context policy, a prompt renderer, approvals and a loop before plugins=.
+_PLACED = len(Agent().plugins)
+
+
+def _listed(agent: Agent) -> tuple[Plugin, ...]:
+    return agent.plugins[_PLACED:]
+
+
+def _listed_names(agent: Agent) -> list[str]:
+    return [row.name for row in agent.describe().plugins[_PLACED:]]
+
+
 def test_composition_keeps_the_supplied_order():
     first, choice, last = Extra(name="first"), Choice(), Extra(name="last")
     resolved = Agent(plugins=[first, choice, last])
-    assert resolved.plugins == (first, choice, last)
-    assert [row.name for row in resolved.describe().plugins] == ["first", "Choice", "last"]
+    assert _listed(resolved) == (first, choice, last)
+    assert _listed_names(resolved) == ["first", "Choice", "last"]
 
 
 def test_composition_flattens_nested_groups_in_order():
@@ -35,14 +47,8 @@ def test_composition_flattens_nested_groups_in_order():
 
     resolved = Agent(plugins=inputs)
 
-    assert resolved.plugins == (first, choice, shared, shared, last)
-    assert [row.name for row in resolved.describe().plugins] == [
-        "first",
-        "Choice",
-        "shared",
-        "shared",
-        "last",
-    ]
+    assert _listed(resolved) == (first, choice, shared, shared, last)
+    assert _listed_names(resolved) == ["first", "Choice", "shared", "shared", "last"]
 
 
 def test_composition_flattens_groups_beyond_the_recursion_limit():
@@ -50,7 +56,7 @@ def test_composition_flattens_groups_beyond_the_recursion_limit():
     group = [plugin]
     for _ in range(2_000):
         group = [group]
-    assert Agent(plugins=group).plugins == (plugin,)
+    assert _listed(Agent(plugins=group)) == (plugin,)
 
 
 def test_composition_rejects_cyclic_groups():
@@ -75,8 +81,8 @@ def test_unslotted_plugins_are_additive_even_when_they_provide_the_same_service(
 
     first, second = Provider(), Provider()
     resolved = Agent(plugins=[first, second])
-    assert resolved.plugins == (first, second)
-    assert resolved.describe().plugins[0].provides == (Provider,)
+    assert _listed(resolved) == (first, second)
+    assert resolved.describe().plugins[_PLACED].provides == (Provider,)
 
 
 def test_a_model_argument_and_a_model_service_conflict():
@@ -122,8 +128,8 @@ def test_description_is_static_structured_and_immutable():
     description = agent.describe()
     assert isinstance(description, CompositionDescription)
     assert description is agent.describe()
-    assert [row.name for row in description.plugins] == ["Choice", "Unmounted"]
-    row = description.plugins[0]
+    assert _listed_names(agent) == ["Choice", "Unmounted"]
+    row = description.plugins[_PLACED]
     assert row.slot == "example.choice"
     assert "provides: Unmounted" in str(description)
     with pytest.raises(FrozenInstanceError):

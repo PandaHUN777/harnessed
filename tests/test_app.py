@@ -5,6 +5,7 @@ import weakref
 import pytest
 
 from harnessed import Agent, Approvals, Instructions, Plugin, PluginScope, SystemPrompt, tool
+from harnessed.errors import PluginConflict
 from harnessed.events import (
     ApprovalResolvedEvent,
     CompactionAppliedEvent,
@@ -151,7 +152,7 @@ async def test_default_policy_allows_each_unrestricted_tool():
 
 
 def test_explicit_duplicate_slots_raise_instead_of_silently_overriding():
-    with pytest.raises(TypeError, match="Plugin instance"):
+    with pytest.raises(PluginConflict, match="approvals"):
         Agent(approvals=Approvals(), plugins=[Approvals(default=Decision.ALLOW)])
 
 

@@ -3,32 +3,47 @@ import asyncio
 import pytest
 from pydantic import ValidationError
 
-from harnessed import Agent, AgentLoop, Approvals, Context, Decision, Plugin, Service, tool
+from harnessed import (
+    Agent,
+    AgentLoop,
+    Approvals,
+    Context,
+    Decision,
+    Plugin,
+    Service,
+    tool,
+)
 from harnessed.context import TokenCounter
 from harnessed.context.budget import ContextBudget
 from harnessed.context.tokens import ApproximateTokenCounter, CalibratedTokenCounter
 from harnessed.context.tool_output_limit import ToolOutputLimit
-from harnessed.errors import ConfigError
+from harnessed.errors import ConfigError, PluginConflict
 from harnessed.events import ModelRequestedEvent
 from harnessed.models import ModelChunk, ModelInfo, ModelUsage, ToolStatus
+from harnessed.prompts.instructions import PromptRenderer
 from harnessed.testing import ScriptedModel, call
 
 
-def test_composition_contains_exactly_the_configured_plugins():
+def test_agent_arguments_expand_into_the_listed_plugins():
     approvals = Approvals(default=Decision.ALLOW)
-    app = Agent(
-        model=ScriptedModel([]),
-        loop=AgentLoop(max_steps=9),
-        approvals=approvals,
-        context=Context(max_tool_output_chars=512),
-    )
-    assert app.plugins == ()
+    loop = AgentLoop(max_steps=9)
+    context = Context(max_tool_output_chars=512)
+    app = Agent(model=ScriptedModel([]), loop=loop, approvals=approvals, context=context)
+    assert [type(value) for value in app.plugins] == [
+        Service,
+        Context,
+        PromptRenderer,
+        Approvals,
+        AgentLoop,
+    ]
+    assert (app.plugins[1], app.plugins[3], app.plugins[4]) == (context, approvals, loop)
+    slots = [plugin.slot for plugin in app.describe().plugins]
+    assert slots == ["model", "context", "prompt", "approvals", "loop"]
     assert app.approvals is approvals
-    assert [plugin.name for plugin in app.describe().plugins] == []
     assert app.loop.max_steps == 9
     assert app.context.max_tool_output_chars == 512
-    assert [type(value) for value in Agent().plugins] == []
-    with pytest.raises(TypeError, match="Plugin instance"):
+    assert [plugin.slot for plugin in Agent().describe().plugins] == slots[1:]
+    with pytest.raises(PluginConflict, match="approvals"):
         Agent(approvals=Approvals(), plugins=[Approvals()])
     with pytest.raises(ConfigError, match="AgentLoop"):
         Agent(loop=Approvals())  # ty: ignore[invalid-argument-type]

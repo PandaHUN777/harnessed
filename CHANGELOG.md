@@ -5,6 +5,47 @@ change in minor releases before 1.0. See the
 [release notes and compatibility policy](docs/releases.md).
 Version-specific breaking changes and upgrade instructions are recorded below.
 
+## Unreleased
+
+### Added
+
+- `Harness(*plugins)` opens sessions from an explicit plugin list and mounts
+  nothing else. A `Model` and a `SystemPrompt` are listed as they are. `Agent`
+  is now a shorthand over it that places one plugin per argument, and it uses
+  public names only. See the
+  [SDK reference](docs/reference/sdk.md#harness).
+- `Compaction.with_llm(model)` returns a copy that summarizes with another model.
+- `agent.describe().fixed` names the services mounted before the listed plugins:
+  the tool registry, the system prompt store, the token counter and the skill
+  tools.
+- `session.mount(Approvals(...))` replaces the approval policy until it is
+  unmounted. Approval requests that are already waiting keep their settings.
+
+### Changed
+
+- **Breaking:** `Approvals`, `Context` and `AgentLoop` are plugins in the
+  `approvals`, `context` and `loop` slots. The model fills the `model` slot and
+  the instructions fill the `prompt` slot. `agent.plugins` and
+  `agent.describe()` now start with the plugins placed for `model=`, `context=`,
+  `instructions=`, `approvals=` and `loop=`.
+  `CompositionDescription.loop` is `None` while the slot is empty.
+- **Breaking:** `Context` is no longer a dataclass. Its arguments are
+  keyword-only, and `dataclasses.replace()` no longer applies to it.
+- **Breaking:** listing a second `Approvals`, `Context` or `AgentLoop` in
+  `plugins=` raises `PluginConflict` instead of `TypeError`.
+- `Agent(plugins=[Service(Model, model)])` selects the model. Passing `model=` as
+  well raises `PluginConflict`.
+- `Compaction(llm="provider:model")` is resolved when the agent is built instead
+  of when a session opens. One summarization model instance serves every session
+  of that agent, like the main model.
+
+### Upgrade from 0.30.0
+
+Code that reads `agent.plugins` or `agent.describe().plugins` now also sees the
+plugins `Agent` places for its other arguments. Skip the first
+`len(Agent().plugins)` entries, plus one when `model=` is set, to get the
+`plugins=` list. Construct `Context(...)` with keyword arguments.
+
 ## 0.30.0 (2026-11-29)
 
 ### Added

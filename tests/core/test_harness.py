@@ -1,0 +1,197 @@
+import pytest
+
+from harnessed import (
+    Agent,
+    AgentLoop,
+    Approvals,
+    Compaction,
+    Context,
+    Decision,
+    Harness,
+    Plugin,
+    Service,
+    SystemPrompt,
+    tool,
+)
+from harnessed.context import TokenCounter
+from harnessed.context.budget import ContextBudget
+from harnessed.context.tokens import ApproximateTokenCounter
+from harnessed.context.tool_output_limit import ToolOutputLimit
+from harnessed.errors import ConfigError, PluginConflict
+from harnessed.models import Model, ToolStatus
+from harnessed.prompts import SystemPromptStore
+from harnessed.testing import ScriptedModel, call
+from harnessed.tools import ToolRegistry
+
+
+class Notes(Plugin):
+    def instructions(self) -> SystemPrompt:
+        return SystemPrompt("Keep notes short.")
+
+    @tool
+    def save(self, text: str) -> str:
+        """Save a note."""
+        return f"saved {text}"
+
+
+class Silent(Plugin):
+    @tool
+    def ping(self) -> str:
+        """Answer a ping."""
+        return "pong"
+
+
+def _scripted(*script: object) -> ScriptedModel:
+    return ScriptedModel(list(script))
+
+
+async def test_a_harness_mounts_only_the_listed_plugins():
+    harness = Harness(_scripted(call("ping"), "done"), AgentLoop(max_steps=3), Silent())
+    names = [row.name for row in harness.describe().plugins]
+    assert names == ["PromptRenderer", "Service", "AgentLoop", "Silent"]
+    async with harness.session() as session:
+        assert Approvals not in session.scope
+        assert ContextBudget not in session.scope
+        assert session.scope[ToolOutputLimit].max_chars == ToolOutputLimit().max_chars
+        result = await session.run("ping")
+    ((_, output),) = result.tool_calls
+    # Without an approval policy in the list, a side-effecting tool runs.
+    assert output.status is ToolStatus.OK
+    assert result.text == "done"
+
+
+def test_a_harness_requires_a_loop():
+    with pytest.raises(ConfigError, match="'loop' slot"):
+        Harness(_scripted(), Silent())
+
+
+async def test_plugin_instructions_render_without_a_listed_system_prompt():
+    harness = Harness(_scripted(), AgentLoop(), Notes())
+    assert [entry.origin for entry in harness.prompt.entries] == ["Notes.instructions"]
+    async with harness.session() as session:
+        assert await session.prompt.render() == "Keep notes short."
+    assert Harness(_scripted(), AgentLoop(), Silent()).prompt.entries == ()
+
+
+def test_the_prompt_renderer_mounts_where_the_system_prompt_stands():
+    slots = [
+        row.slot for row in Harness(_scripted(), SystemPrompt("x"), AgentLoop()).describe().plugins
+    ]
+    assert slots == ["model", "prompt", "loop"]
+    slots = [row.slot for row in Harness(_scripted(), AgentLoop()).describe().plugins]
+    assert slots == ["prompt", "model", "loop"]
+
+
+async def test_the_prompt_renderer_document_precedes_plugin_instructions():
+    harness = Harness(_scripted(), SystemPrompt("Be brief."), AgentLoop(), Notes())
+    async with harness.session() as session:
+        assert await session.prompt.render() == "Be brief.\n\nKeep notes short."
+
+
+def test_a_listed_model_fills_the_model_slot():
+    model = _scripted()
+    harness = Harness(model, AgentLoop())
+    (published,) = (plugin for plugin in harness.plugins if isinstance(plugin, Service))
+    assert published.value is model
+    assert harness.describe().plugins[1].slot == "model"
+    assert Harness(Service(Model, model), AgentLoop()).describe().model == "scripted"
+    with pytest.raises(PluginConflict, match="model"):
+        Harness(model, _scripted(), AgentLoop())
+    with pytest.raises(TypeError, match="Plugin instance, a Model or a SystemPrompt"):
+        Harness(AgentLoop(), object())  # ty: ignore[invalid-argument-type]
+    with pytest.raises(TypeError, match="Plugin instance"):
+        Harness(AgentLoop(), "Be brief.")  # ty: ignore[invalid-argument-type]
+
+
+def test_core_slots_reject_a_second_plugin():
+    with pytest.raises(PluginConflict, match="loop"):
+        Harness(AgentLoop(), AgentLoop(max_steps=2))
+    with pytest.raises(PluginConflict, match="context"):
+        Harness(AgentLoop(), Context(), Context(max_tokens=10))
+    with pytest.raises(PluginConflict, match="prompt"):
+        Harness(AgentLoop(), SystemPrompt("one"), SystemPrompt("two"))
+
+
+def test_the_description_lists_the_fixed_services_and_their_replacement():
+    counter = ApproximateTokenCounter()
+    described = Harness(_scripted(), AgentLoop(), Service(TokenCounter, counter)).describe()
+    services, skill_tools = described.fixed
+    assert services.provides == (ToolRegistry, SystemPromptStore, TokenCounter)
+    assert skill_tools.name == "SkillTools"
+    assert described.plugins[-1].provides == (TokenCounter,)
+    assert "Fixed\n  RuntimeServices" in str(described)
+
+
+def test_the_description_names_the_model_and_the_loop():
+    described = Harness(_scripted(), AgentLoop(max_steps=7)).describe()
+    assert described.model == "scripted"
+    assert described.loop is not None
+    assert "max_steps=7" in described.loop
+    assert Harness(AgentLoop()).describe().model is None
+
+
+async def test_an_agent_is_the_harness_of_its_plugins():
+    script = [call("save", text="milk"), "done"]
+    agent = Agent(
+        model=ScriptedModel(script),
+        instructions="Be brief.",
+        approvals=Approvals(deny=[Notes.save]),
+        context=Context(max_tool_output_chars=512),
+        loop=AgentLoop(max_steps=4),
+        plugins=[Notes()],
+    )
+    rebuilt = Harness(*agent.plugins[1:], _scripted(*script))
+    assert str(rebuilt.prompt) == str(agent.prompt)
+    outcomes = []
+    for composition in (agent, rebuilt):
+        async with composition.session() as session:
+            assert session.scope[ToolOutputLimit].max_chars == 512
+            result = await session.run("save")
+            ((_, output),) = result.tool_calls
+            outcomes.append((output.status, output.denied_by, result.text))
+    assert outcomes[0] == outcomes[1]
+    assert outcomes[0][0] is ToolStatus.DENIED
+
+
+async def test_a_model_plugin_fills_the_model_slot_without_the_model_argument():
+    agent = Agent(plugins=[_scripted("listed")])
+    assert agent.describe().model == "scripted"
+    assert (await agent.run("hello")).text == "listed"
+
+
+async def test_a_session_without_a_model_plugin_does_not_open():
+    with pytest.raises(LookupError, match="Model"):
+        async with Harness(AgentLoop()).session():
+            pytest.fail("A session without a model must not open")
+
+
+async def test_a_harness_needs_a_summarization_model_instead_of_its_name():
+    named = Context(compaction=Compaction(llm="test"))
+    with pytest.raises(ConfigError, match="names a model"):
+        async with Harness(_scripted(), AgentLoop(), named).session():
+            pytest.fail("A model name must not reach a harness session")
+
+
+def test_an_agent_resolves_a_summarization_model_name():
+    pytest.importorskip("pydantic_ai")
+    named = Context(max_tokens=4_000, compaction=Compaction(llm="test", keep_last_steps=1))
+    agent = Agent(context=named)
+    placed = next(plugin for plugin in agent.plugins if isinstance(plugin, Context))
+    assert agent.context is named
+    assert isinstance(named.compaction.llm, str)
+    assert isinstance(placed.compaction.llm, Model)
+    assert placed.max_tokens == 4_000
+    assert placed.compaction.config == named.compaction.config
+
+
+async def test_a_mounted_approval_policy_applies_until_it_is_removed():
+    agent = Agent(
+        model=ScriptedModel([call("ping"), "first", call("ping"), "second"]),
+        plugins=[Silent()],
+    )
+    async with agent.session() as session:
+        async with session.mount(Approvals(default=Decision.DENY)):
+            denied = await session.run("ping")
+        allowed = await session.run("ping")
+    assert denied.tool_calls[0][1].status is ToolStatus.DENIED
+    assert allowed.tool_calls[0][1].status is ToolStatus.OK

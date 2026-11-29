@@ -234,7 +234,9 @@ class ToolExecutor:
         """Record the policy decision; a denial result, or None when the call may run."""
         call = plan.call
         previous = self.log.latest_approval(call.id)
-        decision = self.scope[Approvals].decide(plan)
+        approvals = self.scope.get(Approvals)
+        # A composition without an approval policy runs every tool.
+        decision = Decision.ALLOW if approvals is None else approvals.decide(plan)
         if decision is not Decision.DENY:
             restriction = await self.scope.dispatch(
                 ToolPolicy(call, self.context, tool=plan.tool, envelope=plan.envelope),

@@ -95,6 +95,15 @@ remain discriminated. Custom plugins may define their own discriminator enums.
 Use stable dot-separated event tags, such as `assistant.message`, `tool.progress`
 and `step.ended`. JSON-schema keys remain ordinary strings.
 
+`Harness` owns session opening and takes only a plugin list. `Agent` translates
+its arguments into that list and imports public names only, which
+`tests/test_architecture.py` checks. Give a new `Agent` argument its behavior as
+a plugin in a slot; do not install services from `Agent`. The model, system
+prompt, approvals, context policy and loop fill the `model`, `prompt`,
+`approvals`, `context` and `loop` slots. A harness lists `Model` and
+`SystemPrompt` values as they are and mounts their plugins itself. The session log, tool registry, system
+prompt store, token counter and skill tools are the fixed vocabulary; keep them out of the list.
+
 Plugins inherit the small `Plugin` base and declare Python tools as `@tool` methods.
 Schema-defined remote tools use `ToolRegistry.register_external()` as an explicit
 integration boundary, with validation in the owning integration.

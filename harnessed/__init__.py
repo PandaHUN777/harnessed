@@ -14,6 +14,7 @@ from .prompts import Instructions, SystemPrompt
 from .runtime.agent_loop import AgentLoop
 from .runtime.attachments import File, Image
 from .runtime.composition import PluginValidation
+from .runtime.harness import Harness
 from .runtime.plugin import Plugin, PluginConfig, Service
 from .runtime.session import Session
 from .sessions.result import RunResult
@@ -33,6 +34,7 @@ __all__ = [
     "Decision",
     "File",
     "FinalStepPolicy",
+    "Harness",
     "Image",
     "Inject",
     "Instructions",

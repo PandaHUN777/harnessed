@@ -23,7 +23,8 @@ view for this activation; the framework owns composition and closure. See the
 An agent mounts the `Plugin` instances in `plugins=` in the supplied order.
 Choose a model with `model=`, supply text or a structured document through
 `instructions=`, and configure execution with `loop=`. The application owns
-`approvals=` and `context=`. Each session owns its registrations and resources.
+`approvals=` and `context=`. Each of these arguments places one plugin before
+yours. Each session owns its registrations and resources.
 
 ## Configure the loop and add features
 
@@ -65,14 +66,42 @@ the same capability.
 
 ### Inspect the composition
 
-`agent.describe()` shows the selected model, loop and declared plugins before
-a session opens. Inspect `session.tools` for currently available tools.
+`agent.describe()` shows the selected model, loop and every plugin a session
+mounts, before a session opens. The list starts with the plugins `Agent` places
+for `model=`, `context=`, `instructions=`, `approvals=` and `loop=`. Inspect
+`session.tools` for currently available tools.
 The SDK collects each plugin's instructions in list order by default.
 See [ordered instructions](context.md#plugin-instructions-are-collected-by-default)
 and run `uv run python -m examples.plugin_authoring.01_explicit_composition` for an offline example.
 
 A plugin can bring task-specific procedures as skills that the model loads on
 demand. See [skills a plugin brings](skills.md#skills-a-plugin-brings).
+
+### Build the list without Agent
+
+`Harness(*plugins)` takes the complete list and adds nothing to it. `Agent` is
+a shorthand over it, written with public names only:
+
+```python
+from harnessed import AgentLoop, Approvals, Harness, SystemPrompt
+
+harness = Harness(
+    model,
+    SystemPrompt("You are a careful coding agent."),
+    Approvals(ask=[FilesystemAction.DELETE]),
+    AgentLoop(max_steps=50),
+    LocalWorkspace(root="."),
+    Filesystem(),
+)
+```
+
+The `model`, `prompt`, `approvals`, `context` and `loop` slots each hold one
+plugin. List the model and the `SystemPrompt` as they are: both are values
+shared by every session, so the harness publishes them instead of rebuilding
+them per session like a plugin. A harness requires only a loop. Without a
+`SystemPrompt` it renders the plugins' instructions alone. Leaving out `Approvals` runs every tool, and leaving
+out `Context` keeps only the default tool output limit. See the
+[SDK reference](../reference/sdk.md#harness).
 
 ## Per-mount state and cleanup
 
