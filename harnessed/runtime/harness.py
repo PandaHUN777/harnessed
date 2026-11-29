@@ -37,8 +37,9 @@ class Harness:
 
     The model, the system prompt, the loop, approvals and the context policy
     fill the ``model``, ``prompt``, ``loop``, ``approvals`` and ``context``
-    slots. Only a loop is required. Without approvals every tool runs, and
-    without a context policy only the default tool output limit applies.
+    slots. Only a loop is required. Without approvals every tool runs. Without
+    a context strategy requests are sent as they are, nothing is compacted and
+    only the default tool output limit applies.
     ``Agent`` builds this list from keyword arguments.
 
     A ``Model`` and a ``SystemPrompt`` are values shared by every session rather

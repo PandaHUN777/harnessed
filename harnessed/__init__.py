@@ -4,7 +4,7 @@ from . import events
 from .agent import Agent
 from .approvals import Approvals
 from .auto_review import AutoReview
-from .context import Compaction, Context
+from .context import Compaction, Context, ContextStrategy
 from .events import SessionStatus
 from .events.turn import FinalStepPolicy
 from .kernel import Inject, PluginScope, PluginState, hook, needs, observes
@@ -34,6 +34,7 @@ __all__ = [
     "AutoReview",
     "Compaction",
     "Context",
+    "ContextStrategy",
     "Decision",
     "File",
     "FinalStepPolicy",

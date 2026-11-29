@@ -99,8 +99,8 @@ The `model`, `prompt`, `approvals`, `context` and `loop` slots each hold one
 plugin. List the model and the `SystemPrompt` as they are: both are values
 shared by every session, so the harness publishes them instead of rebuilding
 them per session like a plugin. A harness requires only a loop. Without a
-`SystemPrompt` it renders the plugins' instructions alone. Leaving out `Approvals` runs every tool, and leaving
-out `Context` keeps only the default tool output limit. See the
+`SystemPrompt` it renders the plugins' instructions alone. Leaving out `Approvals` runs every tool. Leaving
+out `Context` keeps only the default tool output limit and compacts nothing. See the
 [SDK reference](../reference/sdk.md#harness).
 
 ### Write your own loop

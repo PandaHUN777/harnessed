@@ -109,6 +109,11 @@ uses no other runtime module, which `tests/test_architecture.py` checks. Add wha
 a loop needs as an `ActiveTurn` operation that writes the turn's records itself;
 do not hand a loop the session log. The session reads the loop once per turn.
 
+The plugin in the `context` slot subclasses `ContextStrategy`. The step runner
+and `session.compact()` reach history reduction only through its `prepare`,
+`recover` and `compact` operations; do not call `CompactionManager` from the
+runtime. Without a strategy nothing is compacted.
+
 Plugins inherit the small `Plugin` base and declare Python tools as `@tool` methods.
 Schema-defined remote tools use `ToolRegistry.register_external()` as an explicit
 integration boundary, with validation in the owning integration.

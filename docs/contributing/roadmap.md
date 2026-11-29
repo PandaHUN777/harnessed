@@ -92,13 +92,14 @@ Candidates:
 ## Composition follow-ups
 
 `Harness` takes an explicit plugin list, and `Agent` is a shorthand over it. The
-model, system prompt, approvals, context policy and loop fill slots. A `Loop`
+model, system prompt, approvals, context strategy and loop fill slots. A `Loop`
 decides the steps of a turn through `ActiveTurn`, and the step itself stays
-with the engine. One slot is not yet replaceable by an independent
-implementation. Candidates:
+with the engine. A `ContextStrategy` shapes requests and answers overflows.
+Candidates:
 
-- A context strategy contract. `Context` publishes settings; compaction and
-  metering are still built by the session.
+- Recording a summary from a custom context strategy. Only `Context` writes
+  `CompactionAppliedEvent` records today, through a compaction engine that is
+  not a public building block.
 - Loops that replace the step, for example to call several models in one step.
   Today a loop chooses the steps and the engine runs each one.
 

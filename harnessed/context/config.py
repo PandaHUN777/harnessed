@@ -8,19 +8,22 @@ from pydantic import AfterValidator, Field
 from pydantic.dataclasses import dataclass
 
 from harnessed.errors import ConfigError
+from harnessed.events import CompactionAppliedEvent
 from harnessed.kernel import PluginScope
-from harnessed.models import Model
+from harnessed.models import Model, ModelRequest
 from harnessed.models.values import VALUE_CONFIG
-from harnessed.runtime.plugin import Plugin, PluginConfig
+from harnessed.runtime.plugin import PluginConfig
 
 from .budget import ContextBudget
 from .compaction import (
+    CompactionManager,
     CompactionPolicy,
     CompactionPrompt,
     CompactionSettings,
     Summarizer,
 )
 from .meter import ContextState
+from .strategy import ContextStrategy
 from .tool_output_limit import ToolOutputLimit
 
 _DEFAULT_RATIO = 0.8
@@ -167,7 +170,7 @@ class ContextConfig(PluginConfig):
 _DEFAULT_CONTEXT = ContextConfig()
 
 
-class Context(Plugin[ContextConfig], slot="context"):
+class Context(ContextStrategy[ContextConfig]):
     """Bound model input and individual tool results. Summarize history when configured."""
 
     def __init__(
@@ -206,3 +209,21 @@ class Context(Plugin[ContextConfig], slot="context"):
         scope.provide(ToolOutputLimit, ToolOutputLimit(self.max_tool_output_chars))
         if self.compaction is not None:
             await self.compaction.install(scope)
+
+    async def prepare(self, request: ModelRequest, *, model: Model) -> ModelRequest:
+        """Summarize history first when the configured trigger fires or the budget is exceeded."""
+        return await self.scope[CompactionManager].prepare(request, model=model)
+
+    async def recover(self, request: ModelRequest, *, model: Model) -> bool:
+        """Summarize history after an overflow; only a configured ``Compaction`` does so."""
+        if self.compaction is None:
+            return False
+        applied, _ = await self.scope[CompactionManager].compact(request, model=model)
+        return applied is not None
+
+    async def compact(
+        self, request: ModelRequest, *, model: Model
+    ) -> CompactionAppliedEvent | None:
+        """Summarize completed history now, with the configured ``Compaction`` settings if any."""
+        applied, _ = await self.scope[CompactionManager].compact(request, model=model)
+        return applied

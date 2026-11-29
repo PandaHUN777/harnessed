@@ -8,7 +8,7 @@ from typing import Any, Unpack, overload
 
 from harnessed.approvals.session import LiveApprovals, SessionApprovals
 from harnessed.approvals.stream import StreamApprovals
-from harnessed.context import ContextMeter
+from harnessed.context import ContextMeter, ContextStrategy
 from harnessed.context.compaction import CompactionManager
 from harnessed.errors import SessionClosed, SessionStateError
 from harnessed.events import (
@@ -79,7 +79,8 @@ class Session:
         self.id = session.id
         scope.provide(TraceSession, TraceSession(self.id))
         self._boundary_state = session.snapshot_state
-        self._compaction = CompactionManager(scope, session)
+        # The built-in context strategy summarizes with it; the session itself never does.
+        scope.provide(CompactionManager, CompactionManager(scope, session))
         scope.provide(ContextMeter, ContextMeter(scope, session))
         self.control = SessionControl(session, self._drive, lambda: _driving.get() is self)
         self._live_approvals = LiveApprovals()
@@ -132,7 +133,6 @@ class Session:
             self.log,
             settings,
             self.control,
-            self._compaction,
             OutputHandler(self.scope, self.log, settings, self._output_values),
             ToolExecutor(self.scope, self.log, settings, self.approvals, self._context),
             ModelResponder(self.scope, self.log, self._context),
@@ -306,19 +306,26 @@ class Session:
         await self.control.wait_until_idle()
 
     async def compact(self) -> CompactionAppliedEvent | None:
-        """Summarize completed history while idle or paused; return its log record."""
+        """Let the context strategy reduce history while idle or paused; return its record.
+
+        ``Context`` summarizes completed history. ``None`` means nothing was
+        reduced, which is always the case without a context strategy.
+        """
         with bind_tracer(self.scope):
             return await self._compact()
 
     async def _compact(self) -> CompactionAppliedEvent | None:
         async with self.control.maintenance():
+            strategy = self.scope.get(ContextStrategy)
+            if strategy is None:
+                return None
             model = self.scope[Model]
             request = ModelRequest(
                 self.log.messages,
                 self.scope[ToolRegistry].visible_definitions(self.scope),
             )
             request = resolve_request_settings(request, model.settings)
-            applied, _ = await self._compaction.compact(request, model=model)
+            applied = await strategy.compact(request, model=model)
             if self.log.open_turn is None:
                 self._boundary_state = self.log.state()
             return applied

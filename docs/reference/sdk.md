@@ -271,7 +271,7 @@ context, system prompt, approvals and loop, followed by `plugins`.
 | model | Harnessed Model or provider:model string; wrap native models with PydanticAIModel |
 | instructions | Application instructions as text or a SystemPrompt, followed by the selected plugins' instructions. |
 | approvals | Application approval rules, defaulting to allow |
-| context | Context window, tool output character limit and optional history compaction. A summarization model name is resolved when the agent is built |
+| context | A `ContextStrategy`; defaults to `Context()` with the context window, tool output character limit and optional history compaction. A summarization model name is resolved when the agent is built |
 | plugins | Iterable of Plugin instances and nested lists or tuples, flattened in order |
 | loop | A `Loop`; defaults to `AgentLoop()` with step limits, tool execution and output retries |
 | plugin_validation | ERROR rejects unresolved plugins at session startup; WARN emits PluginDependencyWarning and retains them for later activation |
@@ -352,7 +352,7 @@ are values shared by every session and not plugins rebuilt per session. It has t
 | loop | A `Loop`, such as `AgentLoop(...)` | `ConfigError` when the harness is built |
 | prompt | A `SystemPrompt`; the prompt renderer mounts at its position | The renderer mounts first and renders the plugins' instructions and skills alone |
 | approvals | `Approvals(...)` | Every tool runs |
-| context | `Context(...)` | No input budget or compaction; tool output is limited to 32,000 characters |
+| context | A `ContextStrategy`, such as `Context(...)` | No input budget; nothing is compacted and `session.compact()` returns `None`; tool output is limited to 32,000 characters |
 
 A slot holds one plugin; a second raises `PluginConflict`. A harness resolves no
 model names: pass `Model` instances, including `Compaction(llm=model)`. The session
@@ -386,6 +386,20 @@ See [writing a loop](../guides/plugins.md#write-your-own-loop).
 
 `StepSettings(tool_timeout_seconds=..., max_parallel_tools=..., on_max_tokens=...,
 output_retries=..., error_formatter=...)` is keyword-only and immutable.
+
+### Context strategy
+
+A `ContextStrategy` is the plugin in the `context` slot. Import it from
+`harnessed`. The session asks the strategy in its scope at the three points
+below. Each operation defaults to doing nothing, and `Context` implements them
+with history compaction. See
+[replacing the context strategy](../guides/compaction.md#replace-the-context-strategy).
+
+| Member | Behavior |
+| --- | --- |
+| `await strategy.prepare(request, model=...)` | Return the `ModelRequest` to send for a step |
+| `await strategy.recover(request, model=...)` | Called after the provider rejected a request as too long. `True` retries the turn once with a new step; `False` re-raises `ContextLengthExceeded` |
+| `await strategy.compact(request, model=...)` | Called for `session.compact()`; returns the recorded `CompactionAppliedEvent` or `None` |
 
 ## Composition
 

@@ -21,6 +21,11 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   [writing a loop](docs/guides/plugins.md#write-your-own-loop).
 - `session.mount(loop)` replaces the loop for the following turns until it is
   unmounted.
+- `ContextStrategy` is the contract of the `context` slot, with the operations
+  `prepare()`, `recover()` and `compact()`. `Context` implements it with history
+  compaction. A `Harness` without a strategy sends requests as they are and
+  compacts nothing. See
+  [replacing the context strategy](docs/guides/compaction.md#replace-the-context-strategy).
 - `Compaction.with_llm(model)` returns a copy that summarizes with another model.
 - `agent.describe().fixed` names the services mounted before the listed plugins:
   the tool registry, the system prompt store, the token counter and the skill
@@ -43,6 +48,11 @@ Version-specific breaking changes and upgrade instructions are recorded below.
 - `Agent(plugins=[Service(Model, model)])` selects the model. Passing `model=` as
   well raises `PluginConflict`.
 - `Agent(loop=...)` accepts any `Loop`, and `agent.loop` is typed as `Loop`.
+- `Agent(context=...)` accepts any `ContextStrategy`, and `agent.context` is
+  typed as `ContextStrategy`.
+- When compaction cannot shorten the history after a provider context overflow,
+  a retried request now finishes with `ModelAttemptOutcome.EXHAUSTED` instead of
+  `FAILED`.
 - A `Context` mounted with `session.mount()` now also applies its tool output
   limit, from the next tool call until it is unmounted.
 - `Compaction(llm="provider:model")` is resolved when the agent is built instead
@@ -55,8 +65,8 @@ Code that reads `agent.plugins` or `agent.describe().plugins` now also sees the
 plugins `Agent` places for its other arguments. Skip the first
 `len(Agent().plugins)` entries, plus one when `model=` is set, to get the
 `plugins=` list. Construct `Context(...)` with keyword arguments. Typed code
-that reads `AgentLoop` settings from `agent.loop` keeps its own reference to the
-`AgentLoop` it passed.
+that reads `AgentLoop` settings from `agent.loop`, or `Context` settings from
+`agent.context`, keeps its own reference to the object it passed.
 
 ## 0.30.0 (2026-11-29)
 

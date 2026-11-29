@@ -1,7 +1,7 @@
 from collections.abc import Iterable, Sequence
 
 from harnessed.approvals import Approvals
-from harnessed.context import Context
+from harnessed.context import Context, ContextStrategy
 from harnessed.errors import ConfigError
 from harnessed.models import Model
 from harnessed.models.pydantic_ai import PydanticAIModel
@@ -32,7 +32,7 @@ class Agent(Harness):
         model: Model | str | None = None,
         instructions: str | SystemPrompt | None = None,
         approvals: Approvals | None = None,
-        context: Context | None = None,
+        context: ContextStrategy | None = None,
         plugins: Iterable[_PluginEntry] = (),
         loop: Loop | None = None,
         plugin_validation: PluginValidation = PluginValidation.ERROR,
@@ -43,10 +43,14 @@ class Agent(Harness):
             raise ConfigError("loop must be a Loop such as AgentLoop")
         self.loop = loop
         self.model = _resolve_model(model)
-        self.context = Context() if context is None else context
+        if context is None:
+            context = Context()
+        if not isinstance(context, ContextStrategy):
+            raise ConfigError("context must be a ContextStrategy such as Context")
+        self.context = context
         self.approvals = Approvals() if approvals is None else approvals
-        if not isinstance(self.context, Context) or not isinstance(self.approvals, Approvals):
-            raise ConfigError("Expected Context and Approvals settings")
+        if not isinstance(self.approvals, Approvals):
+            raise ConfigError("approvals must be an Approvals policy")
         if instructions is not None and not isinstance(instructions, str | SystemPrompt):
             raise TypeError("instructions must be text or a SystemPrompt")
         self.instructions = instructions
@@ -70,8 +74,10 @@ def _resolve_model(value: Model | str | None) -> Model | None:
     )
 
 
-def _with_resolved_models(context: Context) -> Context:
+def _with_resolved_models(context: ContextStrategy) -> ContextStrategy:
     """Replace a summarization model name with its model; other settings are kept."""
+    if not isinstance(context, Context):
+        return context
     compaction = context.compaction
     if compaction is None or not isinstance(compaction.llm, str):
         return context

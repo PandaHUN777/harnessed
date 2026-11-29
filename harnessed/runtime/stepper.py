@@ -2,9 +2,8 @@ import asyncio
 from dataclasses import replace
 from uuid import uuid4
 
-from harnessed.context import TokenCounter
+from harnessed.context import ContextStrategy, TokenCounter
 from harnessed.context.budget import ContextBudget
-from harnessed.context.compaction import CompactionManager, CompactionPolicy
 from harnessed.errors import ContextLengthExceeded, OutputValidationError
 from harnessed.events import (
     AssistantMessageEvent,
@@ -70,7 +69,6 @@ class StepRunner:
         log: SessionLog,
         options: StepSettings,
         control: SessionControl,
-        compaction: CompactionManager,
         outputs: OutputHandler,
         tools: ToolExecutor,
         responder: ModelResponder,
@@ -81,7 +79,6 @@ class StepRunner:
         self.log = log
         self.options = options
         self.control = control
-        self._compaction = compaction
         self.outputs = outputs
         self.tools = tools
         self._responder = responder
@@ -187,7 +184,9 @@ class StepRunner:
             request = await self._prepare_output(request, model)
         request = resolve_request_settings(request, model.settings)
         request = await self.log.retain_request(request)
-        request = await self._compaction.prepare(request, model=model)
+        strategy = self.scope.get(ContextStrategy)
+        if strategy is not None:
+            request = await strategy.prepare(request, model=model)
         if final:
             request = replace(request, tools=(), output_schema=None)
         if ContextBudget in self.scope:
@@ -221,10 +220,11 @@ class StepRunner:
         step: int,
         max_steps: int,
     ) -> None:
-        """Compact once and schedule a new step, or re-raise the context overflow."""
+        """Let the context strategy reduce history once and schedule a new step, or re-raise."""
         current = self.log.current_turn()
+        strategy = self.scope.get(ContextStrategy)
         if (
-            CompactionPolicy not in self.scope
+            strategy is None
             or step >= max_steps
             or any(item.reason == StepOutcome.CONTEXT_LIMIT for item in current.steps)
             or any(isinstance(event, AssistantMessageEvent) for event in current.steps[-1].events)
@@ -232,12 +232,12 @@ class StepRunner:
             await self._retries.finished(record, ModelAttemptOutcome.EXHAUSTED)
             raise exceeded
         try:
-            applied, _ = await self._compaction.compact(request, model=model)
+            recovered = await strategy.recover(request, model=model)
         except BaseException as error:
             await self._retries.finished(record, _failure_outcome(error))
             raise
-        if applied is None:
-            await self._retries.finished(record, ModelAttemptOutcome.FAILED)
+        if not recovered:
+            await self._retries.finished(record, ModelAttemptOutcome.EXHAUSTED)
             raise exceeded
         # A retry is a new model step. Completed tools and visible partial replies
         # are never replayed by retrying an in-progress step.
