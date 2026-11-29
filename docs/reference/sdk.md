@@ -553,11 +553,12 @@ Each name has one import home:
 
 | Import from | Names |
 | --- | --- |
-| `harnessed` | What you write an agent or plugin with: `Agent`, `Session`, `Plugin`, `PluginConfig`, `PluginScope`, `PluginState`, `Service`, `SystemPrompt`, `Instructions`, `ToolContext`, `ToolError`, `FinalStepPolicy`, `tool`, `hook`, `needs`, `observes`, `Inject` |
+| `harnessed` | What you write an agent or plugin with: `Agent`, `Session`, `Plugin`, `PluginConfig`, `PluginScope`, `PluginState`, `Service`, `SystemPrompt`, `Instructions`, `Skill`, `SkillSource`, `ToolContext`, `ToolError`, `FinalStepPolicy`, `tool`, `hook`, `needs`, `observes`, `Inject` |
 | `harnessed.hooks` | The hook points a plugin subscribes to, their decision values and `Next` |
 | `harnessed.events` | Durable and transient event records |
 | `harnessed.models` | Messages, tool results and model values |
 | `harnessed.sessions` | `SessionContext`, `SessionValue` and conversation state |
+| `harnessed.skills` | `SkillCatalog` and its entries, `SkillDirectory` and `LoadedSkill`. The tools' selectors are on `harnessed.skills.tools.SkillTools` |
 | `harnessed.sessions.log` | `SessionLog`, which stays in its own module because the event vocabulary must load without it |
 | `harnessed.kernel` | The container and the bases for custom hook types: `Scope`, `Key`, `Waterfall`, `Bail`, `Emit` |
 
@@ -581,6 +582,8 @@ Each name has one import home:
 | Plugin.with_tool(method, *, description=..., parameters=...) | Return a recipe copy with a configured tool description and model-facing fields. `harnessed.tools.Param` accepts `description`, `default`, `ge` and `le` |
 | Plugin.without_tools(*methods) | Return a recipe copy that skips registration of the selected `@tool` methods |
 | Plugin.without_instructions() | Return a recipe that contributes no prompt block |
+| Plugin.skills() | Synchronous provider of `SkillSource` values, derived from configuration. Folder paths must be absolute |
+| Plugin.without_skills(*names) | Return a recipe without the named skills, or without any |
 | Plugin.setup(scope: PluginScope) / teardown(scope: PluginScope) | Async activation lifecycle; dependencies bind first and cleanup remains framework-owned |
 | Plugin.scope | The activation's PluginScope for tools and hooks; raises on a recipe or finished activation |
 | PluginScope | Concrete resource/registration view; enter, effect, provide, on, dispatch, register, lookup and owner_name |

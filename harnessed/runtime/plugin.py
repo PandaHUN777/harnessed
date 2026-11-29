@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from copy import copy
 from dataclasses import replace
@@ -23,6 +23,7 @@ from harnessed.kernel import PluginBase as KernelPlugin
 from harnessed.models import Model
 from harnessed.prompts import SystemPrompt
 from harnessed.prompts.values import PromptContribution
+from harnessed.skills import SkillContribution, SkillRegistry, SkillSource
 from harnessed.tools import (
     Param,
     ToolOverride,
@@ -93,25 +94,21 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
         self._excluded_tools: frozenset[ToolReference] = frozenset()
         self._tool_overrides: dict[Callable[..., Any], ToolOverride] = {}
         self._instruction_override: SystemPrompt | None = None
+        self._without_skills = False
+        self._excluded_skills: frozenset[str] = frozenset()
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         if "Config" in vars(cls):
             raise TypeError("Config aliases were removed; declare Plugin[YourConfig] instead")
         cls._configuration_type = cls._configuration_schema()
-        members = vars(cls)
-        if "instructions" in members:
-            provider = members["instructions"]
-            if (
-                not callable(provider)
-                or inspect.iscoroutinefunction(provider)
-                or inspect.isasyncgenfunction(provider)
-            ):
-                raise TypeError("instructions() must be a synchronous content provider")
+        for provider in ("instructions", "skills"):
+            if provider in vars(cls) and not _synchronous(vars(cls)[provider]):
+                raise TypeError(f"{provider}() must be a synchronous content provider")
         for name, member in tuple(vars(cls).items()):
             if callable(member) and isinstance(getattr(member, "_harnessed_tool", None), ToolSpec):
-                if name == "instructions":
-                    raise TypeError("instructions() is reserved for prompt content, not a tool")
+                if name in ("instructions", "skills"):
+                    raise TypeError(f"{name}() is reserved for prompt content, not a tool")
                 setattr(cls, name, activation_tool(member))
 
     def __setattr__(self, name: str, value: Any) -> None:
@@ -174,6 +171,20 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
         """Return a configured copy that contributes no prompt block."""
         return self.with_instructions(SystemPrompt())
 
+    def without_skills(self, *names: str) -> Self:
+        """Return a recipe copy without the named skills, or without any skills.
+
+        A name the plugin does not contribute fails when a session opens.
+        """
+        if any(not isinstance(name, str) for name in names):
+            raise TypeError("without_skills() takes skill names")
+        configured: Self = self._configured_copy()
+        if names:
+            configured._excluded_skills = self._excluded_skills.union(names)
+        else:
+            configured._without_skills = True
+        return configured
+
     def instructions(self) -> SystemPrompt:
         """Return pure configuration-derived content, collected once per selected recipe.
 
@@ -193,6 +204,23 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
                 self.instructions if type(self).instructions is not Plugin.instructions else None
             )
         return PromptContribution(name, provider)
+
+    def skills(self) -> Sequence[SkillSource]:
+        """Return the skills that teach the model to use this plugin.
+
+        Only names and descriptions enter the system prompt; the model loads a
+        skill's instructions when a task needs them. Derive the sources from
+        configuration alone. Folder paths must be absolute and are read when a
+        session opens.
+        """
+        return ()
+
+    def skill_contribution(self) -> SkillContribution | None:
+        """Normalize this recipe's skills for the runtime; None without any."""
+        if self._without_skills or type(self).skills is Plugin.skills:
+            return None
+        name = as_plugin_spec(self).name
+        return SkillContribution(self, name, tuple(self.skills()), self._excluded_skills)
 
     async def setup(self, scope: PluginScope) -> None:
         """Acquire resources and publish services for this activation.
@@ -316,6 +344,10 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
         if excluded:
             bound = tuple(replace(ref, owner=self) for ref in excluded)
             scope[ToolRegistry].exclude(bound, owner=scope)
+        registry = scope.get(SkillRegistry)
+        # Isolated test mounts have no prompt and therefore no skills.
+        if registry is not None and type(self).skills is not Plugin.skills:
+            await registry.activate(recipe, owner=scope)
 
     async def _teardown(self, scope: Scope) -> None:
         await self.teardown(scope.plugin_scope)
@@ -344,3 +376,11 @@ class Service[T](Plugin):
         spec = super()._as_plugin_spec()
         provides = tuple(dict.fromkeys((*spec.provides, self.key)))
         return replace(spec, provides=provides)
+
+
+def _synchronous(provider: object) -> bool:
+    return (
+        callable(provider)
+        and not inspect.iscoroutinefunction(provider)
+        and not inspect.isasyncgenfunction(provider)
+    )

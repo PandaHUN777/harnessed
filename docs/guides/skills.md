@@ -1,13 +1,13 @@
 # Skills
 
-`Skills` implements the [Agent Skills format](https://agentskills.io/specification)
-through the ordinary plugin API. Its sources are explicit, and the catalog is fixed
-when each session opens. Only names and descriptions enter the system prompt.
-The model loads complete instructions and UTF-8 resources when it needs them.
+Skills follow the [Agent Skills format](https://agentskills.io/specification).
+An application lists its own with the `Skills` plugin, and any other plugin can
+bring the skills that belong to it. Only names and descriptions enter the system
+prompt. The model loads complete instructions and UTF-8 resources when it needs them.
 
 ```python
-from harnessed import Agent
-from harnessed.plugins import Skill, Skills
+from harnessed import Agent, Skill
+from harnessed.plugins import Skills
 
 skills = Skills(
     "./skills",
@@ -28,13 +28,68 @@ agent = Agent(
 Directory sources require `uv add 'harnessed[skills]'` for the optional YAML parser.
 Inline skills work without that extra. Constructing the configuration does not
 read files; missing folders and invalid declarations fail with `ConfigError` and
-their path when the session opens.
+their path when the session opens. Relative folders resolve from the working
+directory in which the agent is built.
+
+## Skills a plugin brings
+
+Override `skills()` to ship procedures together with the tools they use. Put what
+the model must always know into `instructions()` and what it needs for some tasks
+into `skills()`:
+
+```python
+from pathlib import Path
+
+from harnessed import Plugin, Skill, SkillSource, SystemPrompt, tool
+
+
+class Hue(Plugin):
+    def instructions(self) -> SystemPrompt:
+        return SystemPrompt("Use light names exactly as list_lights returns them.")
+
+    def skills(self) -> list[SkillSource]:
+        return [
+            Skill.from_dir(Path(__file__).parent / "skills" / "hue-scenes"),
+            Skill(
+                name="hue-pairing",
+                description="Pair a new Hue bridge or recover a lost one.",
+                instructions="Ask the user to press the link button first.",
+            ),
+        ]
+
+    @tool
+    async def set_light(self, name: str, brightness: int) -> str:
+        """Set the brightness of a light."""
+        return f"{name}: {brightness}%"
+```
+
+`Agent(model=model, plugins=[Hue()])` is all an application writes. Like
+`instructions()`, `skills()` is synchronous and derives its content from the
+plugin's configuration; folders are read when a session opens. Their paths must be
+absolute, because a relative path would depend on the application's working
+directory. A `Path` in the list selects every skill in that folder. A plugin
+package with skill folders depends on `harnessed[skills]` and includes the
+`SKILL.md` files as package data.
+
+Use `Hue().without_skills("hue-pairing")` to exclude a skill and
+`Hue().without_skills()` to exclude all of them. A skill name belongs to one
+plugin, and a second plugin contributing it raises `PluginConflict`. To replace a
+plugin's skill, exclude it and list your own:
+
+```python
+plugins = [Hue().without_skills("hue-scenes"), Skills("./skills")]
+```
+
+Skills follow their plugin's lifetime. `session.mount(plugin)` adds them in a
+section of their own and removes them on unmount. They cannot be loaded while the
+plugin waits for a dependency, although a listed plugin's catalog entries stay in
+the fixed system prompt, like its instructions.
 
 ## Discovery and loading
 
 A folder source examines its direct child directories containing `SKILL.md`.
-`Skill.from_dir(...)` selects one skill directory. Earlier sources win on duplicate
-names, and shadowed entries are still validated. New sessions discover current
+`Skill.from_dir(...)` selects one skill directory. Within one plugin, earlier
+sources win on duplicate names, and shadowed entries are still validated. New sessions discover current
 sources; an existing session keeps its catalog and fixed system text.
 
 ```markdown
@@ -65,30 +120,35 @@ within the selected directory; absolute paths, traversal and escaping symlinks
 are rejected. Scripts remain resource files; executing them requires a separately
 configured tool such as Shell and its approval policy.
 
-Both skill tools are read-only and declare `output_limit=None`, so complete
-instructions are preserved even with output truncation or Spill configured.
+A session has both tools while at least one plugin contributes a skill. They are
+read-only and declare `output_limit=None`, so complete instructions are preserved
+even with output truncation or Spill configured. Select them in rules and policies
+with `SkillTools.load_skill` and `SkillTools.read_skill_file` from
+`harnessed.skills.tools`.
 
 ## Inspect and retain
 
-`agent.prompt` describes configured sources and their ordering. Inside an open
-session, the `SkillCatalog` protocol exposes frozen entries including metadata,
-selected directories and `shadows`:
+`agent.prompt` describes the sources of every listed plugin. Inside an open
+session, the `SkillCatalog` protocol exposes the skills of all active plugins as
+frozen entries including metadata, the contributing plugin, selected directories
+and `shadows`:
 
 ```python
-from harnessed.plugins.skills import SkillCatalog
+from harnessed.skills import SkillCatalog
 
 
 async def inspect(agent: Agent):
     async with agent.session() as session:
         for entry in session.scope[SkillCatalog].entries:
-            print(entry.info.name, entry.directory, entry.shadows)
+            print(entry.plugin, entry.info.name, entry.directory, entry.shadows)
 ```
 
 Loaded instructions are ordinary durable tool results. After compaction, the
-plugin restores them as `skill:<name>` context facts from the log. Reopening a
+session restores them as `skill:<name>` context facts from the log. Reopening a
 session uses the previously loaded instructions for these facts, even if a source
 has changed. A subsequent load reads the new body and updates retained context.
-Unloading the plugin removes its tools, listeners and catalog service; historical
-results and retained facts remain part of the session log.
+The facts join a request only while a plugin contributes a skill of that name, so
+instructions do not outlive the tools they describe. Historical results and
+retained facts remain part of the session log.
 
-Run `uv run python -m examples.applications.08_skills` for an offline folder/inline example.
+Run `uv run python -m examples.applications.08_skills` for an offline example.

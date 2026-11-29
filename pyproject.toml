@@ -101,7 +101,7 @@ max-complexity = 12
 [tool.ruff.lint.per-file-ignores]
 # Provider SDKs are optional; importing the core must not require an extra.
 "harnessed/models/pydantic_ai/**/*.py" = ["PLC0415"]
-"harnessed/plugins/skills.py" = ["PLC0415"]
+"harnessed/skills/files.py" = ["PLC0415"]
 # Classes of the standalone kernel cooperate through private state by design;
 # Smelt checks known receivers at the kernel package boundary (VIS005).
 "harnessed/kernel/**/*.py" = ["SLF001"]

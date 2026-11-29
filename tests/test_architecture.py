@@ -94,7 +94,7 @@ def test_optional_integrations_and_features_are_isolated():
                 if module == "pydantic_ai" or module.startswith("pydantic_ai."):
                     assert relative.startswith("models/pydantic_ai/"), relative
                 if module == "yaml":
-                    assert relative == "plugins/skills.py", relative
+                    assert relative == "skills/files.py", relative
                 if module.split(".")[0] in {
                     "fastmcp",
                     "mcp",
@@ -158,6 +158,7 @@ def test_validation_is_explicit_and_otel_is_optional_and_isolated():
         "harnessed.output",
         "harnessed.prompts",
         "harnessed.sessions",
+        "harnessed.skills",
         "harnessed.tools",
         "harnessed.tracing",
     ],
@@ -217,6 +218,8 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
         "RunResult",
         "Service",
         "Session",
+        "Skill",
+        "SkillSource",
         "SystemPrompt",
         "ToolContext",
         "ToolError",

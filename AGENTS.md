@@ -22,8 +22,8 @@ from harnessed.kernel import Scope, Inject, hook
 
 Consumer-facing code, meaning examples, documentation snippets and applications,
 imports the plugin authoring names from the SDK root: `Plugin`, `PluginScope`,
-`PluginState`, `Service`, `Instructions`, `SystemPrompt`, `ToolError`, `hook`,
-`needs`, `observes`, `Inject` and `tool`. Hook points and `Next` come from
+`PluginState`, `Service`, `Instructions`, `SystemPrompt`, `Skill`, `SkillSource`,
+`ToolError`, `hook`, `needs`, `observes`, `Inject` and `tool`. Hook points and `Next` come from
 `harnessed.hooks`. `harnessed.kernel` remains the home of the container and of
 the bases for custom hook types, such as `Scope`, `Key`, `Waterfall`, `Bail` and
 `Emit`. Each public name has one documented import home; do not re-export a root
@@ -41,8 +41,8 @@ Keep imports pointed at their owning layer. From lowest to highest, the layers
 are the standard-library-only `kernel`, model contracts and errors, the event
 vocabulary, the execution engine, optional features, and the application SDK.
 The engine includes `runtime`, `context`, `children`, `approvals`, `output`,
-`sessions`, `tools`, `prompts` and event stream and persistence modules. Features never import another plugin.
-Only `models/pydantic_ai/` imports PydanticAI; only `plugins/skills.py` imports
+`sessions`, `tools`, `skills`, `prompts` and event stream and persistence modules. Features never import another plugin.
+Only `models/pydantic_ai/` imports PydanticAI; only `skills/files.py` imports
 YAML. Internal modules import their owning layer, not the root facade.
 
 `harnessed.experimental` holds features outside the compatibility policy in
@@ -76,7 +76,7 @@ requires them (`ARG`), and reach another object's private state only through
 its public operations (`SLF001`); the kernel's cooperating classes are exempt.
 
 Keep production imports at module scope. Ruff enforces `PLC0415`; the explicit
-exceptions are `models/pydantic_ai/` (optional SDK) and `plugins/skills.py`
+exceptions are `models/pydantic_ai/` (optional SDK) and `skills/files.py`
 (optional YAML), which delay their extra's imports. Test-local
 imports used for optional integration and import-failure tests are also exempt.
 Do not add local imports to work around dependency cycles; move shared types or

@@ -23,6 +23,7 @@ from harnessed import (
     Plugin,
     PluginConfig,
     Service,
+    Skill,
     SystemPrompt,
     tool,
 )
@@ -30,7 +31,7 @@ from harnessed.errors import PluginConflict
 from harnessed.models import ModelRequest, StopReason, UserMessage
 from harnessed.events import TextDeltaEvent
 from harnessed.events.stream import TurnResultEvent
-from harnessed.plugins import Skill, Skills
+from harnessed.plugins import Skills
 from harnessed.experimental import Extensions
 from harnessed.integrations.sandbox.bundle import worker_source
 from harnessed.prompts import Instructions, PromptFormat, SystemPromptStore
@@ -231,6 +232,15 @@ async def main():
     skills = Skills(inline)
     async with Agent(model=ScriptedModel([call('load_skill', name='notes'), reply('Loaded')]),
                      plugins=[skills]).session() as session:
+        result = await session.run('Load notes')
+        assert 'Keep notes concise.' in result.tool_calls[0][1].text
+
+    class SkilledPlugin(Plugin):
+        def skills(self):
+            return [inline]
+
+    async with Agent(model=ScriptedModel([call('load_skill', name='notes'), reply('Loaded')]),
+                     plugins=[SkilledPlugin()]).session() as session:
         result = await session.run('Load notes')
         assert 'Keep notes concise.' in result.tool_calls[0][1].text
     assert not any(name.startswith('pydantic_ai') for name in sys.modules)

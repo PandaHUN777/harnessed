@@ -5,10 +5,28 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from harnessed import Agent, Context
-from harnessed.plugins import Skill, Skills, Spill
-from harnessed.plugins.skills import SkillCatalog
+from harnessed import Agent, Context, Plugin, Skill, SkillSource, tool
+from harnessed.plugins import Skills, Spill
+from harnessed.skills import SkillCatalog
 from harnessed.testing import ScriptedModel, call
+
+
+class Hue(Plugin):
+    """Ship the procedure for scenes together with the tool it uses."""
+
+    def skills(self) -> list[SkillSource]:
+        return [
+            Skill(
+                name="hue-scenes",
+                description="Set the lights to a scene.",
+                instructions="Dim every light before changing its color.",
+            )
+        ]
+
+    @tool
+    async def set_light(self, name: str, brightness: int) -> str:
+        """Set the brightness of a light."""
+        return f"{name}: {brightness}%"
 
 
 async def main():
@@ -40,10 +58,11 @@ async def main():
         )
         spill = Spill(threshold_tokens=1)
         agent = Agent(
-            model=model, plugins=[skills, spill], context=Context(max_tool_output_chars=256)
+            model=model, plugins=[skills, Hue(), spill], context=Context(max_tool_output_chars=256)
         )
         async with agent.session() as session:
-            print("Catalog:", [entry.info.name for entry in session.scope[SkillCatalog].entries])
+            for entry in session.scope[SkillCatalog].entries:
+                print(f"{entry.plugin}: {entry.info.name}")
             result = await session.run("Prepare release notes.")
             loaded = json.loads(result.tool_calls[0][1].text)
             print("Instructions:", loaded["instructions"].strip())

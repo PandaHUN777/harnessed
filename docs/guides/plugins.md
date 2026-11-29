@@ -71,6 +71,9 @@ The SDK collects each plugin's instructions in list order by default.
 See [ordered instructions](context.md#plugin-instructions-are-collected-by-default)
 and run `uv run python -m examples.plugin_authoring.01_explicit_composition` for an offline example.
 
+A plugin can bring task-specific procedures as skills that the model loads on
+demand. See [skills a plugin brings](skills.md#skills-a-plugin-brings).
+
 ## Per-mount state and cleanup
 
 The configuration object is a reusable recipe. Declare mutable runtime state with

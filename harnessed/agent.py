@@ -31,6 +31,8 @@ from harnessed.runtime.services import RuntimeServices
 from harnessed.runtime.session import Session
 from harnessed.sessions import SessionRecovery, SessionState, SessionStore
 from harnessed.sessions.result import RunResult
+from harnessed.skills import SkillCatalog, SkillRegistry, skill_prompt
+from harnessed.skills.tools import SkillTools
 
 # A covariant sequence lets lists of concrete plugin types be nested.
 type _PluginEntry = Plugin | Sequence[_PluginEntry]
@@ -75,7 +77,14 @@ class Agent:
         document = (
             instructions if isinstance(instructions, SystemPrompt) else SystemPrompt(instructions)
         )
-        contributions = tuple(plugin.prompt_contribution() for plugin in self.plugins)
+        contributions = [plugin.prompt_contribution() for plugin in self.plugins]
+        self._skills = tuple(
+            contribution
+            for plugin in self.plugins
+            if (contribution := plugin.skill_contribution()) is not None
+        )
+        if self._skills:
+            contributions.append(skill_prompt(self._skills))
         self.prompt = PromptComposition(document, contributions)
         self._events = EventRegistry(chain.from_iterable(map(plugin_events, self.plugins)))
 
@@ -150,6 +159,9 @@ class Agent:
                 outputs.register(output)
             scope.provide(OutputTypes, outputs)
             scope.provide(ToolOutputLimit, ToolOutputLimit(self.context.max_tool_output_chars))
+            skills = SkillRegistry(scope, tools=SkillTools(), configured=self._skills)
+            scope.provide(SkillRegistry, skills)
+            scope.provide(SkillCatalog, skills)
             if self.model is not None:
                 await scope.install([Service(Model, self.model)], settle=True)
             await self.context.install(scope.plugin_scope, resolve_model=_resolve_model)
