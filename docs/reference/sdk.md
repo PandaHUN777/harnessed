@@ -263,8 +263,8 @@ Run-only backends explicitly reject background starts. See
 
 `Agent(*, model=None, instructions=None, approvals=None, context=None, plugins=(), loop=None,
 plugin_validation=PluginValidation.ERROR)` resolves reusable configuration. It is a
-[`Harness`](#harness) whose arguments each place one entry, in the order model,
-context, system prompt, approvals and loop, followed by `plugins`.
+[`Harness`](#harness) that lists the model when supplied, then token estimates,
+context, system prompt, approvals, loop, skill tools and the supplied `plugins`.
 
 | Member | Behavior |
 | --- | --- |
@@ -340,9 +340,9 @@ See [startup validation](../guides/plugins.md#session-startup-validation).
 ## Harness
 
 `Harness(*plugins, plugin_validation=PluginValidation.ERROR)` opens sessions from
-an explicit plugin list and mounts nothing else. Nested lists and tuples are
-flattened. A `Model` and a `SystemPrompt` are listed as they are, because they
-are values shared by every session and not plugins rebuilt per session. It has the `plugins`, `prompt`, `describe()`, `session()`, `run()` and
+an explicit plugin list. Nested lists and tuples are flattened. List a `Model`
+and a `SystemPrompt` directly as values shared by every session.
+`Harness` has the `plugins`, `prompt`, `describe()`, `session()`, `run()` and
 `child_session()` members listed for `Agent`. Import `Harness`, `SystemPrompt`,
 `AgentLoop`, `Approvals`, `Context`, `TokenEstimates`, `SkillTools` and `Service`
 from `harnessed`.
@@ -411,7 +411,7 @@ with history compaction. See
 | Member | Behavior |
 | --- | --- |
 | `await strategy.prepare(request, model=...)` | Return the `ModelRequest` to send for a step |
-| `await strategy.recover(request, model=...)` | Called after the provider rejected a request as too long. `True` retries the turn once with a new step; `False` re-raises `ContextLengthExceeded` |
+| `await strategy.recover(request, model=...)` | Called after a context overflow when another step remains and no reply has been recorded for the attempt. `True` makes the next step eligible for a retry, and `False` propagates `ContextLengthExceeded`. `AgentLoop` allows one context retry per turn |
 | `await strategy.compact(request, model=...)` | Called for `session.compact()`; returns the recorded `CompactionAppliedEvent` or `None` |
 
 ## Composition

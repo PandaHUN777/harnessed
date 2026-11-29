@@ -3,7 +3,8 @@
 Status: **implemented in the development version**, 2026-11-10. This document
 records the original design and rationale, based on `origin/main` at `ac8de54`.
 The runtime now implements these contracts. The [compaction guide](../guides/compaction.md)
-and [migration notes](../releases.md#0160-2026-11-10) describe the current API.
+describes the current API. See the [0.16.0 migration notes](../../CHANGELOG.md#upgrade-from-0151)
+for the original transition.
 
 ## TL;DR
 

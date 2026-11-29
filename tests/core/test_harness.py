@@ -198,16 +198,26 @@ async def test_a_harness_needs_a_summarization_model_instead_of_its_name():
             pytest.fail("A model name must not reach a harness session")
 
 
-def test_an_agent_resolves_a_summarization_model_name():
+async def test_an_agent_resolves_a_summarization_model_without_replacing_the_strategy():
     pytest.importorskip("pydantic_ai")
-    named = Context(max_tokens=4_000, compaction=Compaction(llm="test", keep_last_steps=1))
-    agent = Agent(context=named)
-    placed = next(plugin for plugin in agent.plugins if isinstance(plugin, Context))
+
+    class CustomContext(Context):
+        def instructions(self) -> SystemPrompt:
+            return SystemPrompt("Use concise summaries.")
+
+    named = CustomContext(max_tokens=4_000, compaction=Compaction(llm="test", keep_last_steps=1))
+    agent = Agent(model=ScriptedModel(["done"]), context=named)
+    placed = next(plugin for plugin in agent.plugins if isinstance(plugin, CustomContext))
     assert agent.context is named
     assert isinstance(named.compaction.llm, str)
     assert isinstance(placed.compaction.llm, Model)
     assert placed.max_tokens == 4_000
     assert placed.compaction.config == named.compaction.config
+    async with agent.session() as session:
+        active = session.plugin(CustomContext)
+        assert active.compaction is placed.compaction
+        result = await session.run("Start")
+    assert result.text == "done"
 
 
 async def test_a_mounted_approval_policy_applies_until_it_is_removed():
