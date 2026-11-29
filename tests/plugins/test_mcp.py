@@ -33,7 +33,7 @@ from mcp.types import (
 )
 
 import harnessed.plugins.mcp.transport as mcp_transport
-from harnessed import Agent, Approvals
+from harnessed import Agent, Approvals, Plugin, tool
 from harnessed.errors import ToolNameConflict
 from harnessed.events import ToolProgressEvent
 from harnessed.models import ModelChunk, ToolCall, ToolStatus
@@ -130,6 +130,63 @@ class MemoryConnection(ClientTransport):
 
     def connect_session(self, **session_kwargs):
         return self.recipe.connect(**session_kwargs)
+
+
+class Docs(Plugin):
+    def __init__(self, *servers: MCP) -> None:
+        super().__init__()
+        self.servers = servers
+
+    def mcp_servers(self) -> tuple[MCP, ...]:
+        return self.servers
+
+
+async def test_contributed_server_follows_owner_across_sessions_and_runtime_mounts():
+    transport = MemoryTransport()
+    docs = Docs(MCP("docs", transport=transport))
+    call = ToolCall("docs__search", {"query": "plugin docs"})
+    model = ScriptedModel([[ModelChunk(tool_call=call)], "done"])
+    configured = Agent(model=model, plugins=[docs])
+    dynamic = Agent(model=ScriptedModel([]))
+    assert transport.opened == 0
+
+    async with configured.session() as first, dynamic.session() as second:
+        async with second.mount(docs):
+            assert transport.opened == 2 and transport.closed == 0
+            assert [item.name for item in second.scope[ToolRegistry].definitions] == [
+                "docs__search"
+            ]
+        assert second.scope[ToolRegistry].definitions == ()
+        assert transport.closed == 1
+        result = await first.run("search")
+        assert result.tool_calls[0][1].text == "plugin docs"
+    assert transport.closed == 2
+
+
+async def test_failed_contribution_rolls_back_earlier_servers():
+    first = MemoryTransport()
+    second = MemoryTransport()
+    docs = Docs(MCP("docs", transport=first), MCP("docs", transport=second))
+    async with Agent(model=ScriptedModel([])).session() as session:
+        with pytest.raises(ToolNameConflict, match="docs__search"):
+            await session.mount(docs)
+        assert session.scope[ToolRegistry].definitions == ()
+        assert first.opened == first.closed == second.opened == second.closed == 1
+
+
+def test_mcp_servers_is_reserved_for_synchronous_declarations():
+    with pytest.raises(TypeError, match=r"mcp_servers\(\) must be a synchronous"):
+
+        class AsyncDocs(Plugin):
+            async def mcp_servers(self):
+                return ()
+
+    with pytest.raises(TypeError, match=r"mcp_servers\(\) is reserved"):
+
+        class ToolDocs(Plugin):
+            @tool
+            def mcp_servers(self) -> str:
+                return ""
 
 
 async def run_tool(transport, arguments=None, **options):

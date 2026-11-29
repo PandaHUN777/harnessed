@@ -24,6 +24,11 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   of them. Skills follow their plugin: a runtime mount adds them and an unmount
   removes them. See the [skills guide](docs/guides/skills.md).
 - `SkillEntry.plugin` names the plugin contributing a skill.
+- Plugins can declare their own MCP servers with `Plugin.mcp_servers()`. Each
+  activation owns the connections and remote tools. See the
+  [MCP guide](docs/guides/mcp.md#bring-servers-with-a-plugin).
+  If a plugin already defines a tool method called `mcp_servers`, rename the
+  method and use `@tool(name="mcp_servers")` to preserve its model-facing name.
 
 ### Changed
 

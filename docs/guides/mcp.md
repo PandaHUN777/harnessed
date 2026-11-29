@@ -82,6 +82,36 @@ Construction performs no I/O. Add several recipes to `plugins=[...]` to connect
 several servers. Recipes can be reused across concurrent sessions; each mount
 gets a separate connection and catalog.
 
+## Bring servers with a plugin
+
+Override `mcp_servers()` when a server's tools belong with a plugin's skills,
+instructions or Python tools. The synchronous method returns configured MCP
+recipes. Each activation connects to the servers after the plugin's own setup.
+
+```python
+from harnessed import Agent, Plugin, PluginConfig
+from harnessed.plugins.mcp import MCP
+
+
+class DocsConfig(PluginConfig):
+    url: str
+
+
+class Docs(Plugin[DocsConfig]):
+    def mcp_servers(self) -> tuple[MCP, ...]:
+        return (MCP.http("docs", url=self.config.url, include_tools=("search",)),)
+
+
+docs = Docs(config=DocsConfig(url="http://localhost:8000/mcp"))
+agent = Agent(model="openai:gpt-5.4", plugins=[docs])
+```
+
+The agent can call `docs__search` while `Docs` is active. Closing its mount
+removes the tools and closes its connections. If any server fails to start,
+the activation rolls back all servers it already connected. Each recipe accepts
+the same filters, approvals-related action keys and timeouts as a standalone
+MCP plugin.
+
 ## Names, selection and approvals
 
 The model sees separate tools with the server's descriptions and JSON Schemas.
