@@ -27,9 +27,14 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   compacts nothing. See
   [replacing the context strategy](docs/guides/compaction.md#replace-the-context-strategy).
 - `Compaction.with_llm(model)` returns a copy that summarizes with another model.
+- `SkillTools` is exported from `harnessed` and fills the `skill_tools` slot. A
+  `Harness` lists it next to the plugins that bring skills. See
+  [discovery and loading](docs/guides/skills.md#discovery-and-loading).
+- `TokenEstimates` is the plugin that provides the default token counter. A
+  `Harness` lists it for `Context`, `Spill`, `Rules` and other plugins that need
+  a `TokenCounter`, or lists `Service(TokenCounter, counter)` instead.
 - `agent.describe().fixed` names the services mounted before the listed plugins:
-  the tool registry, the system prompt store, the token counter and the skill
-  tools.
+  the tool registry and the system prompt store.
 - `session.mount(Approvals(...))` replaces the approval policy until it is
   unmounted. Approval requests that are already waiting keep their settings.
 
@@ -39,7 +44,8 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   `approvals`, `context` and `loop` slots. The model fills the `model` slot and
   the instructions fill the `prompt` slot. `agent.plugins` and
   `agent.describe()` now start with the plugins placed for `model=`, `context=`,
-  `instructions=`, `approvals=` and `loop=`.
+  `instructions=`, `approvals=` and `loop=`, together with `TokenEstimates()` and
+  `SkillTools()`.
   `CompositionDescription.loop` is `None` while the slot is empty.
 - **Breaking:** `Context` is no longer a dataclass. Its arguments are
   keyword-only, and `dataclasses.replace()` no longer applies to it.
@@ -47,6 +53,11 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   `plugins=` raises `PluginConflict` instead of `TypeError`.
 - `Agent(plugins=[Service(Model, model)])` selects the model. Passing `model=` as
   well raises `PluginConflict`.
+- The skill tools and the token counter are no longer mounted outside the plugin
+  list. `Agent` lists `SkillTools()` and `TokenEstimates()`, so listing a second
+  `SkillTools` raises `PluginConflict`. `Context` declares that it needs a
+  `TokenCounter`.
+- Import `SkillTools` from `harnessed`.
 - `Agent(loop=...)` accepts any `Loop`, and `agent.loop` is typed as `Loop`.
 - `Agent(context=...)` accepts any `ContextStrategy`, and `agent.context` is
   typed as `ContextStrategy`.
@@ -66,7 +77,8 @@ plugins `Agent` places for its other arguments. Skip the first
 `len(Agent().plugins)` entries, plus one when `model=` is set, to get the
 `plugins=` list. Construct `Context(...)` with keyword arguments. Typed code
 that reads `AgentLoop` settings from `agent.loop`, or `Context` settings from
-`agent.context`, keeps its own reference to the object it passed.
+`agent.context`, keeps its own reference to the object it passed. Import
+`SkillTools` from `harnessed` instead of `harnessed.skills.tools`.
 
 ## 0.30.0 (2026-11-29)
 

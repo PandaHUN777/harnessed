@@ -4,12 +4,17 @@ from itertools import chain
 from typing import Protocol
 from xml.sax.saxutils import escape, quoteattr
 
-from harnessed.kernel import PluginScope, RegistrationState, Scope
+from harnessed.errors import ConfigError
+from harnessed.kernel import Key, PluginScope, RegistrationState, Scope
 from harnessed.prompts import Instructions, SystemPrompt, SystemPromptStore
 from harnessed.prompts.values import PromptComposition, PromptContribution
 
 from .contribution import SkillContribution, check_unique
 from .values import SkillEntry
+
+# The plugin in the ``skill_tools`` slot publishes itself here, so the registry can
+# tell whether the model is able to load the skills a later mount advertises.
+SKILL_TOOLS = Key[object]("SkillTools")
 
 
 class SkillCatalog(Protocol):
@@ -73,6 +78,13 @@ class SkillRegistry:
             skills = _RecipeSkills(recipe, entries)
         if not skills.entries:
             return
+        # The harness checks its configured plugins before the skill tools can mount.
+        if mounted_later and SKILL_TOOLS not in owner:
+            plugin = type(recipe).__name__
+            raise ConfigError(
+                f"{plugin} brings skills, but this session has no SkillTools to load them; "
+                f"list SkillTools() on the harness or mount {plugin} with .without_skills()"
+            )
         owner.register(self._installation(skills))
         if mounted_later:
             text = await _section(skills.entries, owner)

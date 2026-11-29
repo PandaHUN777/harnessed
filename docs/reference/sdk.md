@@ -344,7 +344,8 @@ an explicit plugin list and mounts nothing else. Nested lists and tuples are
 flattened. A `Model` and a `SystemPrompt` are listed as they are, because they
 are values shared by every session and not plugins rebuilt per session. It has the `plugins`, `prompt`, `describe()`, `session()`, `run()` and
 `child_session()` members listed for `Agent`. Import `Harness`, `SystemPrompt`,
-`AgentLoop`, `Approvals`, `Context` and `Service` from `harnessed`.
+`AgentLoop`, `Approvals`, `Context`, `TokenEstimates`, `SkillTools` and `Service`
+from `harnessed`.
 
 | Slot | Plugin | Without it |
 | --- | --- | --- |
@@ -353,12 +354,24 @@ are values shared by every session and not plugins rebuilt per session. It has t
 | prompt | A `SystemPrompt`; the prompt renderer mounts at its position | The renderer mounts first and renders the plugins' instructions and skills alone |
 | approvals | `Approvals(...)` | Every tool runs |
 | context | A `ContextStrategy`, such as `Context(...)` | No input budget; nothing is compacted and `session.compact()` returns `None`; tool output is limited to 32,000 characters |
+| skill_tools | `SkillTools()` | The model cannot load skills. Listing a plugin that brings skills raises `ConfigError` when the harness is built, and mounting one raises it from `session.mount()` |
 
 A slot holds one plugin; a second raises `PluginConflict`. A harness resolves no
-model names: pass `Model` instances, including `Compaction(llm=model)`. The session
-log, tool registry, system prompt store, token counter and skill tools are not
-plugins in the list. They are the vocabulary plugins build on; `describe().fixed`
-names them, and `Service(TokenCounter, value)` replaces the token counter.
+model names: pass `Model` instances, including `Compaction(llm=model)`.
+
+`TokenEstimates()` provides the session's `TokenCounter`: local estimates that
+each reported input token count calibrates. It claims no slot. `Context`,
+`Spill` and `Rules` need a token counter, so a session that lists one of them
+without a counter fails to open with `PluginDependencyError`.
+`Service(TokenCounter, value)` provides another counter and, listed after
+`TokenEstimates()`, replaces it. `ContextMeter` measures with the same counter
+and raises `MissingService` from `measure()` without one; a plugin that
+measures in every composition also declares `needs(TokenCounter)`.
+
+`Agent` lists `TokenEstimates()` before the context policy and `SkillTools()`
+after the loop. The session log, tool registry and system prompt store are not
+plugins in the list. They are the vocabulary plugins build on, and
+`describe().fixed` names the services mounted before the list.
 
 `Agent` imports public names only, so an application can write its own shorthand
 over `Harness`.
@@ -626,7 +639,7 @@ Each name has one import home:
 | `harnessed.events` | Durable and transient event records |
 | `harnessed.models` | Messages, tool results and model values |
 | `harnessed.sessions` | `SessionContext`, `SessionValue` and conversation state |
-| `harnessed.skills` | `SkillCatalog` and its entries, `SkillDirectory` and `LoadedSkill`. The tools' selectors are on `harnessed.skills.tools.SkillTools` |
+| `harnessed.skills` | `SkillCatalog` and its entries, `SkillDirectory` and `LoadedSkill`. The tools' selectors are on `SkillTools` from `harnessed` |
 | `harnessed.sessions.log` | `SessionLog`, which stays in its own module because the event vocabulary must load without it |
 | `harnessed.kernel` | The container and the bases for custom hook types: `Scope`, `Key`, `Waterfall`, `Bail`, `Emit` |
 
@@ -811,7 +824,8 @@ Reuse the same immutable state for independent continuations. See
 `ContextMeter` from `harnessed.context` is a session service. Plugins declare
 `needs(ContextMeter)` and call `await meter.measure(request)` to get the
 `ContextState` (input tokens, reserved output, effective window, turns since
-compaction, `ratio`) that compaction triggers receive.
+compaction, `ratio`) that compaction triggers receive. It counts with the
+session's `TokenCounter`.
 
 `Context(compaction=Compaction(...))` enables summarization. `Compaction` accepts these keyword arguments:
 

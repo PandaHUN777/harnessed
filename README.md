@@ -153,7 +153,9 @@ harness = Harness(
 ```
 
 A harness needs only a loop. Without a `SystemPrompt` it renders the plugins'
-instructions alone, and without `Approvals` every tool runs. `Agent` uses only public names,
+instructions alone, and without `Approvals` every tool runs. Add `TokenEstimates()`
+for plugins that count tokens, such as `Context`, and `SkillTools()` for plugins
+that bring skills. `Agent` uses only public names,
 so you can write your own shorthand the same way. The loop is replaceable too:
 subclass `Loop` to [decide the steps of a turn yourself](docs/guides/plugins.md#write-your-own-loop).
 
