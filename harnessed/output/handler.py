@@ -21,7 +21,7 @@ from harnessed.models import (
     ToolResult,
     UserMessage,
 )
-from harnessed.runtime.options import AgentOptions
+from harnessed.runtime.options import StepSettings
 from harnessed.sessions.log import SessionLog
 
 from .contracts import FINAL_ANSWER, OutputTypes, OutputValues, validation_note
@@ -29,7 +29,7 @@ from .contracts import FINAL_ANSWER, OutputTypes, OutputValues, validation_note
 
 class OutputHandler:
     def __init__(
-        self, scope: Scope, log: SessionLog, options: AgentOptions, values: OutputValues
+        self, scope: Scope, log: SessionLog, options: StepSettings, values: OutputValues
     ) -> None:
         self.scope = scope
         self.log = log

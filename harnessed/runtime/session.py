@@ -57,7 +57,7 @@ from .hooks import (
 )
 from .inbox import InboxItem, InboxWriter, SessionInbox
 from .mounts import PluginMount, SessionMounts
-from .options import AgentOptions, RunOptions
+from .options import RunOptions, StepSettings
 from .plugin import Plugin
 from .respond import ModelResponder
 from .stepper import StepRunner
@@ -71,11 +71,10 @@ _driving: ContextVar[Session | None] = ContextVar("harnessed_driving", default=N
 class Session:
     """A live conversation with in-memory inputs, turn-scoped results and controls."""
 
-    def __init__(self, scope: Scope, session: SessionLog, options: AgentOptions) -> None:
+    def __init__(self, scope: Scope, session: SessionLog) -> None:
         self.scope = scope
         self._tools_view = SessionTools(scope[ToolRegistry], scope)
         self.log = session
-        self._options = options
         self._close_task: asyncio.Task[None] | None = None
         self.id = session.id
         scope.provide(TraceSession, TraceSession(self.id))
@@ -87,38 +86,28 @@ class Session:
         self.approvals = SessionApprovals(scope, session, self.control, self._live_approvals)
         self._inbox_writer = InboxWriter(session, self.control)
         self.inbox = SessionInbox(session, self.control, self._inbox_writer)
-        observations = PendingObservations()
+        self._observations = PendingObservations()
         self._context = SessionContext(
-            session, self.control, self.inbox, self.approvals, self._tools_view, observations
+            session, self.control, self.inbox, self.approvals, self._tools_view, self._observations
         )
         scope.provide(SessionControl, self.control)
         scope.provide(SessionInbox, self.inbox)
         scope.provide(SessionMounts, SessionMounts(scope, session.registry))
         scope.provide(ToolContexts, BoundToolContexts(session, self.inbox, self.approvals))
         self._streams = TurnStreams(self.control, self.inbox)
-        output_values = OutputValues()
+        self._output_values = OutputValues()
         if OutputTypes not in scope:
             scope.provide(OutputTypes, OutputTypes())
         self._submissions = RunSubmissions(
             session,
             self.control,
             self._inbox_writer,
-            results=RunResults(scope[OutputTypes], output_values),
-            values=output_values,
+            results=RunResults(scope[OutputTypes], self._output_values),
+            values=self._output_values,
         )
-        self._steps = StepRunner(
-            scope,
-            session,
-            options,
-            self.control,
-            self._compaction,
-            OutputHandler(scope, session, options, output_values),
-            ToolExecutor(scope, session, options, self.approvals, self._context),
-            ModelResponder(scope, session, self._context),
-            self._context,
-            observations,
+        self._runner = TurnRunner(
+            scope, session, self.control, steps=self._step_runner, context=self._context
         )
-        self._runner = TurnRunner(scope, session, options, self.control, self._steps, self._context)
         scope.on(SessionAppended, self._session_event)
         scope.on(SessionPublished, self._stream_event)
 
@@ -135,6 +124,21 @@ class Session:
     def tools(self) -> SessionTools:
         """Inspect currently visible tools without changing their registrations."""
         return self._tools_view
+
+    def _step_runner(self, settings: StepSettings) -> StepRunner:
+        """Build the steps of one turn from the settings of the loop driving it."""
+        return StepRunner(
+            self.scope,
+            self.log,
+            settings,
+            self.control,
+            self._compaction,
+            OutputHandler(self.scope, self.log, settings, self._output_values),
+            ToolExecutor(self.scope, self.log, settings, self.approvals, self._context),
+            ModelResponder(self.scope, self.log, self._context),
+            self._context,
+            self._observations,
+        )
 
     @overload
     def plugin[P: Plugin](self, plugin: type[P]) -> P: ...
@@ -520,8 +524,7 @@ class Session:
         try:
             while self.log.has_wakeup or self.log.open_turn is not None:
                 await self.control.checkpoint()
-                if not await self._runner.run():
-                    break
+                await self._runner.run()
         except (StopAtBoundary, asyncio.CancelledError):
             try:
                 if not self.control.suspending:

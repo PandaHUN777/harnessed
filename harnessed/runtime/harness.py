@@ -21,6 +21,7 @@ from harnessed.skills import SkillCatalog, SkillRegistry, skill_prompt
 from harnessed.skills.tools import SkillTools
 
 from .composition import CompositionDescription, PluginValidation, compose_plugins
+from .loop import Loop
 from .opener import open_session
 from .options import RunOptions
 from .plugin import Plugin, Service, plugin_events
@@ -68,8 +69,8 @@ class Harness:
         self._fixed = (RuntimeServices(),)
         # The opener mounts the skill tools once the session log exists.
         self._description = compose_plugins(self.plugins, fixed=(*self._fixed, SkillTools()))
-        if self._description.loop is None:
-            raise ConfigError("No plugin fills the 'loop' slot; add AgentLoop() or use Agent(...)")
+        if not any(isinstance(plugin, Loop) for plugin in self.plugins):
+            raise ConfigError("No Loop fills the 'loop' slot; add AgentLoop() or use Agent(...)")
         contributions = [plugin.prompt_contribution() for plugin in self.plugins]
         self._skills = tuple(
             contribution

@@ -58,7 +58,7 @@ from .hooks import (
     StepDecision,
     TurnProgress,
 )
-from .options import AgentOptions
+from .options import StepSettings
 from .respond import ModelResponder
 from .retries import RequestRetries
 
@@ -68,7 +68,7 @@ class StepRunner:
         self,
         scope: Scope,
         log: SessionLog,
-        options: AgentOptions,
+        options: StepSettings,
         control: SessionControl,
         compaction: CompactionManager,
         outputs: OutputHandler,

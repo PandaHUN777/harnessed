@@ -234,3 +234,25 @@ async def test_large_shell_stdout_stderr_and_exit_code_remain_bounded(tmp_path):
         assert result.status == ToolStatus.ERROR and result.exit_code == 3
         assert 500000 < result.truncation.original_chars < 1048576
         assert "stdout truncated" in result.content
+
+
+async def test_a_mounted_context_limits_tool_output_until_it_is_removed():
+    class FeaturesPlugin(Plugin):
+        @tool
+        async def large(self) -> str:
+            return "x" * 10000
+
+    model = ScriptedModel(
+        [
+            [ModelChunk(tool_call=ToolCall("large"))],
+            "one",
+            [ModelChunk(tool_call=ToolCall("large"))],
+            "two",
+        ]
+    )
+    async with Application(model=model, plugins=[FeaturesPlugin()]).session() as agent:
+        async with agent.mount(Context(max_tool_output_chars=512)):
+            limited = await agent.run("go")
+        restored = await agent.run("go")
+    assert len(limited.tool_calls[0][1].content) <= 512
+    assert len(restored.tool_calls[0][1].content) == 10000

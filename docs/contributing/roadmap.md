@@ -92,15 +92,15 @@ Candidates:
 ## Composition follow-ups
 
 `Harness` takes an explicit plugin list, and `Agent` is a shorthand over it. The
-model, system prompt, approvals, context policy and loop fill slots.
-Two slots are not yet replaceable by an independent implementation. Candidates:
+model, system prompt, approvals, context policy and loop fill slots. A `Loop`
+decides the steps of a turn through `ActiveTurn`, and the step itself stays
+with the engine. One slot is not yet replaceable by an independent
+implementation. Candidates:
 
-- A loop contract. `AgentLoop` still builds the whole session runtime, so another
-  loop cannot fill the slot. The contract would cover the turn strategy and hand
-  a loop the step, tool and model building blocks that write the journal, so
-  recovery keeps working. A session would read the loop once per turn.
 - A context strategy contract. `Context` publishes settings; compaction and
   metering are still built by the session.
+- Loops that replace the step, for example to call several models in one step.
+  Today a loop chooses the steps and the engine runs each one.
 
 Tool visibility and tool execution stay hooks (`PrepareRequest`, `ExecuteTool`),
 because replacing the executor would also replace approval checks and tool
