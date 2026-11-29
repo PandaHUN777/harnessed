@@ -381,7 +381,7 @@ See [writing a loop](../guides/plugins.md#write-your-own-loop).
 | `turn.steps` | The steps recorded so far, including those from before an interruption |
 | `turn.spent_tokens` | Input and output tokens billed so far in the turn |
 | `await turn.may_stop()` | `False` while steered input waits or a `TurnStopping` hook continues the turn |
-| `await turn.end(outcome=TurnOutcome.COMPLETED)` | Record the end of the turn |
+| `await turn.end(outcome=TurnOutcome.COMPLETED)` | Record the end of the turn. `REJECTED` also removes this turn's input if it is still queued, in the same commit |
 | `turn.ended` | Whether the end is recorded |
 
 `StepSettings(tool_timeout_seconds=..., max_parallel_tools=..., on_max_tokens=...,

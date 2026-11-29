@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from harnessed import (
@@ -13,12 +15,18 @@ from harnessed import (
 from harnessed.errors import ConfigError, PluginConflict
 from harnessed.events import (
     AssistantMessageEvent,
+    InboxRemovalReason,
+    InboxRemovedEvent,
     StepStartedEvent,
     TurnEndedEvent,
     TurnOutcome,
 )
-from harnessed.models import ToolStatus
+from harnessed.models import ToolStatus, UserMessage
 from harnessed.testing import ScriptedModel, call
+from tests._commits import CommitRecorder
+
+_DEADLINE_SECONDS = 5
+_REJECTED_INPUT_ID = "reject-before-step"
 
 
 class Silent(Plugin):
@@ -66,6 +74,15 @@ class Forgetful(Loop):
         await turn.start(max_steps=1)
 
 
+class RejectSelectedInput(Loop):
+    async def run_turn(self, turn: ActiveTurn) -> None:
+        start = await turn.start(max_steps=1)
+        if start.input_id == _REJECTED_INPUT_ID:
+            await turn.end(outcome=TurnOutcome.REJECTED)
+        elif await turn.step() is not None:
+            await turn.end()
+
+
 class Unbounded(Loop):
     async def run_turn(self, turn: ActiveTurn) -> None:
         await turn.start(max_steps=2)
@@ -89,6 +106,37 @@ async def test_a_custom_loop_decides_the_steps_of_a_turn():
     assert isinstance(ended, TurnEndedEvent)
     assert ended.reason is TurnOutcome.COMPLETED
     assert [event.step for event in result.events if isinstance(event, StepStartedEvent)] == [1]
+
+
+async def test_a_loop_rejects_only_its_input_and_commits_the_turn_once() -> None:
+    store = CommitRecorder(documents=True)
+    model = _scripted("accepted")
+    harness = Harness(model, RejectSelectedInput())
+    message = UserMessage("reject this", id=_REJECTED_INPUT_ID)
+    async with harness.session(id="early-rejection", store=store) as session:
+        await session.pause()
+        rejected = await session.submit(message)
+        accepted = await session.submit("please continue")
+        await session.resume()
+        async with asyncio.timeout(_DEADLINE_SECONDS):
+            result = await rejected.result()
+            ended = result.events[-1]
+            assert isinstance(ended, TurnEndedEvent)
+            assert ended.reason is TurnOutcome.REJECTED
+            removed = InboxRemovedEvent(message.id, InboxRemovalReason.REJECTED)
+            assert result.events[-2:] == (removed, ended)
+            reply = await accepted.result()
+            await session.wait_until_idle()
+        assert reply.text == "accepted"
+
+    journal = [tuple(entry.record for entry in commit.journal) for commit in store.commits]
+    assert [commit[-2:] for commit in journal if ended in commit] == [(removed, ended)]
+    async with harness.session(id="early-rejection", store=store) as reopened:
+        async with asyncio.timeout(_DEADLINE_SECONDS):
+            await reopened.wait_until_idle()
+        assert [message.text for message in reopened.messages] == ["please continue", "accepted"]
+    (request,) = model.requests
+    assert [message.text for message in request.messages] == ["please continue"]
 
 
 async def test_an_agent_takes_a_custom_loop():
