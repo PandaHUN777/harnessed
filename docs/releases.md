@@ -4,7 +4,7 @@ Harnessed 0.x is alpha software. This page summarizes the latest release and the
 compatibility policy. The [changelog](https://github.com/mathisarends/harnessed/blob/main/CHANGELOG.md)
 is the complete version history and upgrade reference.
 
-## 0.30.0 (Unreleased)
+## 0.30.0 (2026-11-29)
 
 Plugins can contribute [skills](guides/skills.md#skills-a-plugin-brings) and
 [MCP servers](guides/mcp.md#bring-servers-with-a-plugin). Runtime mounts add
