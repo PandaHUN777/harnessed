@@ -1,6 +1,7 @@
 from harnessed.tools import EnvelopePosition, InvalidEnvelope
 
 from .envelopes import CallEnvelope
+from .extensions import ExtensionAction, Extensions
 from .filesystem import Filesystem, FilesystemAction
 from .observations import LatestObservationOnly
 from .rules import Rules, when
@@ -14,6 +15,8 @@ __all__ = [
     "BackgroundShell",
     "CallEnvelope",
     "EnvelopePosition",
+    "ExtensionAction",
+    "Extensions",
     "Filesystem",
     "FilesystemAction",
     "InvalidEnvelope",

@@ -24,6 +24,7 @@ See the [release overview](releases.md) for upgrade steps and earlier releases.
 | Delegate tasks to specialist agents | [Subagents](guides/subagents.md) |
 | Provide instructions, facts or memories | [Context](guides/context.md) |
 | Load task instructions and resources on demand | [Skills](guides/skills.md) |
+| Let the agent write and load its own plugins | [Extensions](guides/extensions.md) |
 | Bound or spill large tool results | [Output](guides/output.md) |
 | Summarize context within token budgets | [Compaction](guides/compaction.md) |
 | Continue conversations and control live work | [Sessions](guides/sessions.md) |

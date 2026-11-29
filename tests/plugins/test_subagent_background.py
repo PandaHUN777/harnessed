@@ -291,8 +291,7 @@ async def test_background_children_are_drained_even_when_parent_is_idle(action):
     )
     async with parent.session() as session:
         mount = await session.mount(
-            Subagents({"review": Agent(model=CallbackModel(child_response))}),
-            section_delivery="context",
+            Subagents({"review": Agent(model=CallbackModel(child_response))})
         )
         await session.run("Start")
         await asyncio.wait_for(started.wait(), 2)

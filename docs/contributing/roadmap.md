@@ -70,6 +70,21 @@ explicit limits for large skill directories. Retaining the skill's base director
 alongside loaded instructions across compaction would also preserve the context
 needed to resolve relative script and asset paths. These remain proposals.
 
+## Extensions
+
+[Extensions](../guides/extensions.md) let an agent load, replace and unload plugins
+it writes. `SessionMounts` is the service behind it; it has no public import home
+yet. Candidates:
+
+- Try a candidate extension in a child session, so the parent conversation keeps
+  its cached prompt prefix until the finished version is loaded.
+- Run extension code in a separate process. It currently shares the application's
+  process and privileges.
+- Custom events in extensions, by allowing a reloaded class to replace an event
+  declaration with an identical schema.
+- A fixed dispatch tool for extension tools, which keeps the tool catalog stable
+  at the cost of native tool schemas.
+
 ## Application-level scope
 
 UI applications, RAG and evaluation systems are not part of the initial SDK scope.

@@ -9,7 +9,7 @@ from harnessed.errors import ConfigError
 from harnessed.models import ToolCall, ToolStatus
 from harnessed.plugins import Rules, Skill, Skills, Spill, when
 from harnessed.plugins.skills import SkillCatalog
-from harnessed.prompts import Instructions, SectionDelivery
+from harnessed.prompts import Instructions
 from harnessed.testing import ExtractiveSummarizer, ScriptedModel, call
 from harnessed.tools import ToolRegistry
 
@@ -362,13 +362,13 @@ async def test_loaded_instructions_survive_compaction_and_restart_from_the_log(t
         )
 
 
-async def test_runtime_mount_rejects_system_catalog_before_installing_tools():
+async def test_runtime_mount_adds_the_catalog_to_the_system_prompt_until_unmount():
     async with Agent(model=ScriptedModel([]), instructions="Fixed rules.").session() as session:
-        with pytest.raises(ConfigError, match="system sections"):
-            await session.mount(
-                Skills(Skill(name="notes", description="Write notes.", instructions="Be concise.")),
-                section_delivery=SectionDelivery.ERROR,
-            )
+        skills = Skills(Skill(name="notes", description="Write notes.", instructions="Be concise."))
+        async with session.mount(skills):
+            prompt = await session.prompt.render()
+            assert prompt.startswith("Fixed rules.\n\n") and "Write notes." in prompt
+            assert SkillCatalog in session.scope
         assert session.scope[ToolRegistry].definitions == ()
         assert SkillCatalog not in session.scope
         assert await session.prompt.render() == "Fixed rules."

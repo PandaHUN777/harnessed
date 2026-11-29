@@ -18,7 +18,6 @@ from harnessed.events import (
 from harnessed.hooks import Next, OutputDecision, PrepareOutput, TurnStopping
 from harnessed.kernel import PluginScope, hook
 from harnessed.models import ModelChunk, ModelInfo, ModelUsage, StopReason, ToolStatus
-from harnessed.prompts import SectionDelivery
 from harnessed.testing import CallbackModel, ScriptedModel, call, reply
 from tests._commits import CommitRecorder
 
@@ -106,7 +105,7 @@ async def test_concurrent_sessions_and_runtime_removal_are_isolated() -> None:
         Agent(model=phased_model).session() as phased,
         Agent(model=plain_model).session() as plain,
     ):
-        handle = await phased.mount(Phased(), section_delivery=SectionDelivery.IGNORE)
+        handle = await phased.mount(Phased())
         first, second = await asyncio.gather(
             phased.run("Phased", output=Answer), plain.run("Plain", output=Answer)
         )
@@ -126,7 +125,7 @@ async def test_failed_startup_leaves_no_output_policy() -> None:
     model = ScriptedModel([answer(False, 1)])
     async with Agent(model=model).session() as session:
         with pytest.raises(ValueError, match="failed setup"):
-            await session.mount(Broken(), section_delivery=SectionDelivery.IGNORE)
+            await session.mount(Broken())
         assert (await session.run("Native", output=Answer)).output.count == 1
 
 

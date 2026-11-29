@@ -421,10 +421,13 @@ plugin acquires its resource in `setup()` and registers cleanup on its scope.
 `async with session.mount(plugin) as handle` mounts a capability for a bounded
 context, removing it on normal exit, an exception or cancellation. Use
 `handle = await session.mount(plugin)` when the application manages its lifetime
-manually, then `await handle.aclose()` to remove it. The mount delivers declared instructions as scoped context by default.
-Choose `SectionDelivery.IGNORE` to skip section evaluation. Runtime facts use `PrepareRequest` hooks;
+manually, then `await handle.aclose()` to remove it. The mounted plugin's instructions join the
+system prompt until it is removed, as if it had been listed when building the agent.
+Mount `plugin.without_instructions()` to skip section evaluation. Runtime facts use `PrepareRequest` hooks;
 closing its handle removes its value and temporal restarts refresh it.
-See [system prompt composition](context.md) for explicit ordering and rendering.
+See [system prompt composition](context.md#instructions-of-runtime-mounts) for ordering,
+rendering and the effect on provider prompt caches. [Extensions](extensions.md) let the
+agent itself mount plugins it writes.
 
 ## Test one activation without an agent
 

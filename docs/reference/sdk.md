@@ -383,15 +383,17 @@ its stable `scope.plugin_scope` view to the factory.
 `print(agent.prompt)` shows final order and origins;
 `await session.prompt.render()` returns the actual session text.
 
-`async with session.mount(plugin, section_delivery=SectionDelivery.ERROR)` rejects overridden
-instruction providers before mounting. `CONTEXT` evaluates the method and content
-sources once per activation and delivers mount-owned context, removed on suspension
-or unmount. Failures roll back the mount. `IGNORE` never calls providers, factories
-or reads files. Runtime delivery does not change the fixed system prompt.
-See the [context guide](../guides/context.md).
+`async with session.mount(plugin)` evaluates the plugin's instruction method and
+content sources once per activation and adds the text to the system prompt, after
+the agent's own text, in mount order and in the session's prompt format. The text
+is removed on suspension or unmount, and failures roll back the mount. A plugin
+mounted through `without_instructions()` never calls providers, factories or reads
+files. Each change of the system prompt is recorded as a `SystemMessageEvent`.
+See the [context guide](../guides/context.md#instructions-of-runtime-mounts).
 
-Use `await session.mount(plugin, section_delivery=...)` for a manually managed
-handle, and close it with `await handle.aclose()`.
+Use `await session.mount(plugin)` for a manually managed handle, and close it with
+`await handle.aclose()`. `SectionDelivery` and the `section_delivery=` argument
+have been removed.
 
 ## Session
 
@@ -418,7 +420,7 @@ after completion it raises `SessionStateError` instead of starting a new turn.
 | stop(keep_inbox=False) | Finish this step, end its turn, return to idle |
 | abort(keep_inbox=False) | Cancel now, drain cleanup, repair and end its turn |
 | wait_until_idle() | Wait for idle and an empty inbox |
-| mount(plugin, section_delivery=SectionDelivery.CONTEXT) | Use with async with for a temporary mount, or await a handle and call handle.aclose() |
+| mount(plugin) | Use with async with for a temporary mount, or await a handle and call handle.aclose(); the plugin's instructions join the system prompt while mounted |
 | compact() | Summarize completed history while idle or paused; return its record or None |
 | state() | Export immutable conversation state at an idle boundary |
 | recovery() | Capture the snapshot and journal, including an open turn |

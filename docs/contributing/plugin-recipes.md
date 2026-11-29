@@ -168,13 +168,13 @@ Content documents use strings, `Instructions` and nested `SystemPrompt` values.
 The outer format controls all nested content. There are no descriptors, section
 references, fragments, rest slots, exclusion registries or unplaced policies.
 Override the complete plugin method to replace or omit its block. Runtime
-`SectionDelivery` retains explicit ERROR, CONTEXT and IGNORE policies.
+mounts have one form: their block joins the system prompt.
 
 ## Runtime mounts and tests
 
-Runtime mounts retain explicit `section_delivery`: `CONTEXT` delivers
-activation-owned instructions and removes them on teardown, while `IGNORE` skips
-providers. The fixed system prompt is unchanged. Events remain independent typed
+A runtime mount adds its activation-owned instructions to the system prompt and
+removes them on teardown; `without_instructions()` skips the providers. The
+instructions of the plugins an agent was built with stay unchanged. Events remain independent typed
 contracts; subscriptions add no producer dependencies, and codec lifetime remains
 independent of active listeners.
 

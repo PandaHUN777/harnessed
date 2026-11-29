@@ -337,7 +337,7 @@ async def test_dynamic_unmount_drains_active_child():
         approvals=Approvals(default=Decision.ALLOW),
     )
     async with parent.session() as session:
-        mount = await session.mount(Subagents({"review": child}), section_delivery="context")
+        mount = await session.mount(Subagents({"review": child}))
         handle = await session.submit("Delegate")
         await asyncio.wait_for(started.wait(), 2)
         await mount.aclose()
@@ -706,7 +706,7 @@ async def test_repeated_cancellation_does_not_interrupt_child_cleanup():
         approvals=Approvals(default=Decision.ALLOW),
     )
     async with parent.session() as session:
-        mount = await session.mount(Subagents({"review": child}), section_delivery="context")
+        mount = await session.mount(Subagents({"review": child}))
         handle = await session.submit("Delegate")
         await asyncio.wait_for(started.wait(), 2)
         unmount = asyncio.create_task(mount.aclose())

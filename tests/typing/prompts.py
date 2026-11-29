@@ -2,7 +2,7 @@ from typing import assert_type
 
 from harnessed import Agent, Plugin, Session, SystemPrompt
 from harnessed.kernel import PluginScope
-from harnessed.prompts import Instructions, PromptFormat, SectionDelivery
+from harnessed.prompts import Instructions, PromptFormat
 from harnessed.prompts.values import PromptPart
 
 
@@ -40,4 +40,5 @@ Instructions(text=42)  # ty: ignore[invalid-argument-type]
 
 
 async def mount(session: Session) -> None:
-    await session.mount(feature, section_delivery=SectionDelivery.CONTEXT)
+    await session.mount(feature)
+    await session.mount(feature, section_delivery="context")  # ty: ignore[unknown-argument]

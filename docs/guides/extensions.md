@@ -1,0 +1,123 @@
+# Extensions
+
+`Extensions` lets an agent write a plugin, load it into its own running session,
+replace it with a better version and remove it again. Each extension is one
+Python file in a directory you choose. The model writes the file with its normal
+file tools and controls it with three tools that never change.
+
+```python
+from pathlib import Path
+
+from harnessed import Agent
+from harnessed.plugins import Extensions, Filesystem, LocalWorkspace
+
+root = Path.cwd()
+agent = Agent(
+    model="deepseek:deepseek-chat",
+    plugins=[
+        LocalWorkspace(root=root),
+        Filesystem(),
+        Extensions(root / ".harnessed" / "extensions"),
+    ],
+)
+```
+
+The directory is created when a session opens. Place it inside the workspace so
+the file tools can write there. `Extensions` adds a section to the system prompt
+that tells the model the directory, the rules below and a minimal example.
+
+## The three tools
+
+| Tool | Effect |
+| --- | --- |
+| `load_extension(name)` | Import `<name>.py`, mount its plugin and report the tools it added. Loading a loaded name replaces that version. |
+| `unload_extension(name)` | Remove the extension with its tools, hooks, services and instructions. |
+| `list_extensions()` | List the extension files and which are loaded, with the loaded content version. |
+
+A name is the file name without `.py`: lowercase letters, digits and underscores,
+starting with a letter. A name cannot address a file outside the directory.
+
+## What the model writes
+
+An extension file is an ordinary plugin and uses the same public API as yours:
+
+```python
+from harnessed import Plugin, SystemPrompt, tool
+
+
+class WordCount(Plugin):
+    def instructions(self) -> SystemPrompt:
+        return SystemPrompt("Use word_count instead of counting words yourself.")
+
+    @tool(readonly=True)
+    async def word_count(self, text: str) -> int:
+        """Count the words in a text."""
+        return len(text.split())
+```
+
+A file must define exactly one `Plugin` subclass whose constructor takes no
+arguments. It may declare tools, hooks, `needs`, `PluginState` and `setup` or
+`teardown`. It cannot declare custom events: an event tag stays registered for
+the session, so a second version of the class could not be loaded.
+
+## What loading does
+
+A loaded extension is mounted like any other plugin. Its tools reach the model
+with the next step of the running turn, and its instructions join the system
+prompt until it is unloaded; see
+[instructions of runtime mounts](context.md#instructions-of-runtime-mounts).
+
+Each load compiles the file's current text under a module name of its own and
+reports a version, the first twelve hex digits of the content's SHA-256. Loading
+unchanged content does nothing. Loading changed content swaps the versions, and
+state declared with `PluginState` starts fresh. Use a
+[session value](plugins.md#session-values) for facts that must survive a reload.
+
+A failure returns its cause to the model as the tool result, with the traceback
+lines that lie in the extension file:
+
+| Failure | What stays loaded |
+| --- | --- |
+| The file cannot be read, has a syntax error, raises on import or breaks a rule above | The previously loaded version |
+| `setup` raises, or a tool name is already taken | Nothing under that name |
+
+## Reopening a session
+
+The session remembers its loaded extensions in the session value
+`harnessed.extensions`. Opening the stored session with an agent that includes
+`Extensions` loads them again from the directory, in their current content. An
+extension that no longer loads is dropped with a logged warning, and the session
+opens without it. Child sessions start without extensions.
+
+## Prompt caches
+
+Loading, replacing and unloading each change the tool catalog and the system
+prompt. Providers render both at the start of a request, so every such change
+rebuilds the prompt cache for the whole conversation once. A model that iterates
+on an extension in a long session pays that on each attempt. Trying a candidate
+in a [subagent](subagents.md) keeps the parent conversation's cached prefix intact
+until the parent loads the finished version.
+
+## Trust and approvals
+
+Extension code runs inside your process with your application's privileges. It
+is not sandboxed: the [sandbox integrations](sandboxes.md) isolate shell and file
+tools, not plugin code. A blocking call inside an extension blocks the event loop.
+Enable `Extensions` only where you would let the model run arbitrary code.
+
+`ExtensionAction` provides stable approval keys. Asking before each load lets a
+person read the file first:
+
+```python
+from harnessed import Agent, Approvals, Decision
+from harnessed.plugins import ExtensionAction, Extensions
+
+agent = Agent(
+    model="deepseek:deepseek-chat",
+    approvals=Approvals(default=Decision.ALLOW, ask=[ExtensionAction.LOAD]),
+    plugins=[Extensions(".harnessed/extensions")],
+)
+```
+
+Run `uv run python -m examples.applications.24_extensions` for an offline example
+that writes, loads, replaces and unloads an extension.

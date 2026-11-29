@@ -4,7 +4,7 @@ import asyncio
 from enum import StrEnum
 
 from harnessed import Agent, Instructions, Plugin, PluginConfig, SystemPrompt
-from harnessed.prompts import PromptFormat, SectionDelivery
+from harnessed.prompts import PromptFormat
 from harnessed.testing import ScriptedModel
 
 
@@ -61,14 +61,13 @@ async def main() -> None:
 
     model = ScriptedModel(["Ready.", "Unmounted."])
     async with Agent(model=model, instructions="Fixed role.").session() as session:
-        handle = await session.mount(interaction, section_delivery=SectionDelivery.CONTEXT)
+        handle = await session.mount(interaction)
         print((await session.run("Use current refs.")).text)
-        assert any("Use element refs" in message.text for message in model.requests[-1].messages)
+        # A mounted plugin's instructions join the system prompt until it is removed.
+        assert "Use element refs" in model.requests[-1].messages[0].text
         await handle.aclose()
         await session.run("Continue without interaction guidance.")
-        assert all(
-            "Use element refs" not in message.text for message in model.requests[-1].messages
-        )
+        assert model.requests[-1].messages[0].text == "Fixed role."
         assert await session.prompt.render() == "Fixed role."
 
 

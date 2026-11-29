@@ -5,6 +5,33 @@ change in minor releases before 1.0. See the
 [release notes and compatibility policy](docs/releases.md).
 Version-specific breaking changes and upgrade instructions are recorded below.
 
+## Unreleased
+
+### Added
+
+- `Extensions(directory)` in `harnessed.plugins` lets an agent write a plugin
+  file, load it into its running session, replace it and unload it again. The
+  session remembers loaded extensions and restores them when it is reopened.
+  Extension code runs in the application's process; `ExtensionAction` provides
+  approval keys. See the [extensions guide](docs/guides/extensions.md).
+
+### Changed
+
+- **Breaking:** a plugin mounted with `session.mount(plugin)` now adds its
+  instructions to the system prompt, like a plugin listed when building the
+  agent, and removes them when it is unmounted. Previously they were appended to
+  each model request as a user message. Each change is recorded as a
+  `SystemMessageEvent`, and a provider rebuilds its prompt cache after it.
+- **Breaking:** `SectionDelivery` and the `section_delivery=` argument of
+  `session.mount()` have been removed.
+
+### Upgrade from 0.29.1
+
+Remove `section_delivery=` from `session.mount()` calls and the `SectionDelivery`
+import. Replace `SectionDelivery.IGNORE` with
+`session.mount(plugin.without_instructions())`. Guidance that must stay out of
+the system prompt belongs in a `PrepareRequest` hook of the plugin.
+
 ## 0.29.1 (2026-11-25)
 
 ### Fixed

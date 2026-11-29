@@ -33,7 +33,7 @@ from harnessed.events import TextDeltaEvent
 from harnessed.events.stream import TurnResultEvent
 from harnessed.plugins import Skill, Skills
 from harnessed.integrations.sandbox.bundle import worker_source
-from harnessed.prompts import Instructions, PromptFormat, SectionDelivery, SystemPromptStore
+from harnessed.prompts import Instructions, PromptFormat, SystemPromptStore
 from harnessed.runtime.composition import CompositionDescription
 from harnessed.runtime.handles import RunHandle, RunStream
 from harnessed.sessions import (
@@ -191,7 +191,7 @@ async def main():
         assert all('Plugin guidance.' not in message.text
                    for message in mounted_model.requests[-1].messages)
         assert await session.prompt.render() == 'Fixed.'
-        mount = await session.mount(guidance, section_delivery=SectionDelivery.CONTEXT)
+        mount = await session.mount(guidance)
         await mount.aclose()
     agent = Agent(model=ScriptedModel([call(Calculator.add, a=19, b=23), reply('42')]),
                   plugins=[Calculator(config=CalculatorConfig())], instructions=SystemPrompt(
