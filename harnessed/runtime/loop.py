@@ -129,7 +129,7 @@ class ActiveTurn:
         return not (continuation or self._log.has_step_wakeup)
 
     async def end(self, outcome: TurnOutcome = TurnOutcome.COMPLETED) -> None:
-        """Record the end of the turn with its outcome."""
+        """Record the outcome and remove the turn's queued input if it was rejected."""
         await self._log.append(TurnEndedEvent(self.id, outcome))
         self._ended = True
 

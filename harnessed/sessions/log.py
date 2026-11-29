@@ -34,6 +34,7 @@ from harnessed.events import (
     ToolExecutionFinishedEvent,
     TransientEvent,
     TurnEndedEvent,
+    TurnOutcome,
     TurnStartedEvent,
     UserMessageEvent,
 )
@@ -600,9 +601,9 @@ class SessionLog:
                     await asyncio.shield(checkpoint)
                 except asyncio.CancelledError:
                     cancelled = True
-            seq, event = checkpoint.result()
+            appended = checkpoint.result()
         else:
-            seq, event = await self._append(
+            appended = await self._append(
                 event,
                 during_run=during_run,
                 expected_turn=expected_turn,
@@ -615,8 +616,9 @@ class SessionLog:
             raise asyncio.CancelledError
         try:
             if self.scope is not None:
-                await self.scope.dispatch(SessionAppended(self, event, seq))
-                await self.scope.dispatch(event)
+                for item in appended:
+                    await self.scope.dispatch(item)
+                    await self.scope.dispatch(item.event)
         finally:
             if isinstance(event, TurnEndedEvent):
                 self._release_turn()
@@ -628,7 +630,7 @@ class SessionLog:
         during_run: str | None = None,
         expected_turn: str | None = None,
         expected_input: InboxAddedEvent | None = None,
-    ) -> tuple[int, DurableEvent]:
+    ) -> tuple[SessionAppended, ...]:
         async with self._lock:
             self.registry.validate(event)
             if not self._restoring:
@@ -662,8 +664,11 @@ class SessionLog:
             approval = self._approvals.transition(event)
             self._turns.validate(event)
             self._children.validate(event)
+            rejected_input = None
             if isinstance(event, TurnEndedEvent):
-                event = replace(event, usage=recorded_usage(self.current_turn().events))
+                turn = self.current_turn()
+                event = replace(event, usage=recorded_usage(turn.events))
+                rejected_input = self._reject_turn_input(turn.start.input_id, event.reason)
             seq = self._sequence
             if isinstance(event, TurnStartedEvent):
                 self._turn_snapshot = self._rest_snapshot()
@@ -672,14 +677,46 @@ class SessionLog:
                 self._validate_compaction(event, seq)
             self._project(event, seq, approval)
             self.registry.validate(event)
-            if self._commits is not None:
-                # Encode replayed events too, so the request references stay in step.
-                record = self._record(event, self._references)
-                if not self._restoring and self._commits.record(JournalEntry(seq, record)):
-                    await self._commits.deliver(self._capture)
-            if not self._restoring:
-                self._observers.notify(event)
-        return seq, event
+            item = SessionAppended(self, event, seq)
+            appended = (item,) if rejected_input is None else (rejected_input, item)
+            await self._deliver_appended(appended)
+            return appended
+
+    def _reject_turn_input(
+        self, input_id: str | None, outcome: TurnOutcome
+    ) -> SessionAppended | None:
+        # Replay follows the stored journal. Only a live rejection can create a new record.
+        if self._restoring or outcome is not TurnOutcome.REJECTED or input_id is None:
+            return None
+        pending = self._inbox.get(input_id)
+        snapshot = self._turn_snapshot
+        # The start snapshot identifies the original admission if its ID was reused later.
+        if (
+            pending is None
+            or snapshot is None
+            or not any(item is pending for item in snapshot.seed)
+        ):
+            return None
+        removed = InboxRemovedEvent(input_id, InboxRemovalReason.REJECTED)
+        self.registry.validate(removed)
+        seq = self._sequence
+        self._project(removed, seq, None)
+        return SessionAppended(self, removed, seq)
+
+    async def _deliver_appended(self, appended: tuple[SessionAppended, ...]) -> None:
+        if self._commits is not None:
+            barrier = False
+            for item in appended:
+                # Replay still encodes requests to advance message references.
+                record = self._record(item.event, self._references)
+                if not self._restoring and self._commits.record(JournalEntry(item.seq, record)):
+                    barrier = True
+            if barrier:
+                # A rejected input and its turn end share one commit.
+                await self._commits.deliver(self._capture)
+        if not self._restoring:
+            for item in appended:
+                self._observers.notify(item.event)
 
     async def publish(self, event: TransientEvent) -> None:
         """Deliver a live event without persistence or projection changes."""
