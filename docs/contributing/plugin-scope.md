@@ -60,7 +60,7 @@ match the existing kernel operations. The view has no `plugin`, `install`,
 
 Explicit lookup remains for integration registries and shared per-session caches.
 Built-in shell tools register result converters on `ToolRegistry`, MCP registers
-schema-defined tools, and skill instructions share a discovered catalog. Removing
+schema-defined tools, and the prompt's skill catalog reads the session's registry. Removing
 lookup would require unrelated replacement mechanisms for these real consumers.
 Ordinary plugin dependencies continue to use `needs(T)` and `observes(T)`, which
 also establish lifetime relationships; lookup alone does not do that.

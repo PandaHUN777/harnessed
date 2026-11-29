@@ -5,7 +5,7 @@ from .filesystem import Filesystem, FilesystemAction
 from .observations import LatestObservationOnly
 from .rules import Rules, when
 from .shell import BackgroundShell, Shell, ShellAction
-from .skills import Skill, Skills
+from .skills import Skills
 from .spill import Spill
 from .subagents import SubagentAction, Subagents
 from .workspace import LocalWorkspace, WorkspaceBackends
@@ -22,7 +22,6 @@ __all__ = [
     "Rules",
     "Shell",
     "ShellAction",
-    "Skill",
     "Skills",
     "Spill",
     "SubagentAction",

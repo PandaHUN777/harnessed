@@ -12,6 +12,7 @@ from harnessed.sessions import SessionContext, SessionRecovery, SessionState, Se
 from harnessed.sessions.files import MemoryFiles, SessionFiles
 from harnessed.sessions.log import SessionLog
 from harnessed.sessions.values import PluginValues
+from harnessed.skills import SkillRegistry
 from harnessed.tools import ToolRegistry
 from harnessed.tracing import bind_tracer
 
@@ -86,6 +87,7 @@ async def open_session(
         await runtime.aclose()
         raise
     scope.effect(runtime.aclose)
+    await scope[SkillRegistry].start()
     if ChildSessionRequest in scope:
         reporter = scope[ChildSessionRequest].reporter
         if reporter is not None:

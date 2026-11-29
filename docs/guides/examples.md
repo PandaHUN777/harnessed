@@ -51,7 +51,7 @@ tool-call results. See [the response-contract guide](structured-output.md).
 | 05 | [Parallel tools](https://github.com/mathisarends/harnessed/blob/main/examples/applications/05_parallel_tools.py) | Concurrent independent calls and resource keys for conflicting writes |
 | 06 | [Background shell](https://github.com/mathisarends/harnessed/blob/main/examples/applications/06_background_shell.py) | Writing to, reading and terminating a running command |
 | 07 | [Sandbox](https://github.com/mathisarends/harnessed/blob/main/examples/applications/07_sandbox.py) | Optional Docker or Bubblewrap workspaces |
-| 08 | [Skills](#skills) | Folder and inline skills with resources |
+| 08 | [Skills](#skills) | Folder, inline and plugin skills with resources |
 | 09 | [MCP](#mcp-tools) | Tools from an existing MCP endpoint |
 | 10 | [Tool output limits](https://github.com/mathisarends/harnessed/blob/main/examples/applications/10_tool_output_limits.py) | Truncating large results and reading in ranges |
 | 11 | [Session spill](https://github.com/mathisarends/harnessed/blob/main/examples/applications/11_session_spill.py) | Storing full output beside a short preview |
@@ -78,9 +78,9 @@ See [the stream contract](streaming.md).
 
 ### Skills
 
-`uv run python -m examples.applications.08_skills` discovers a folder and inline
-skill, loads instructions, and reads a resource without approvals or output
-truncation. See [the Skills guide](skills.md).
+`uv run python -m examples.applications.08_skills` discovers a folder, an inline
+skill and a skill a plugin brings along, loads instructions, and reads a resource
+without approvals or output truncation. See [the Skills guide](skills.md).
 
 ### MCP tools
 

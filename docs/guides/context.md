@@ -144,6 +144,7 @@ change is recorded as a `SystemMessageEvent` at the start of the next step.
 A mount is not restored when reopening a session; the next step then records the
 prompt without it. Mount `plugin.without_instructions()` to add tools without
 evaluating section providers, reading section files or running section factories.
+Skills have their own section and [`without_skills()`](skills.md#skills-a-plugin-brings).
 
 Mounting or removing a plugin changes the system text and usually the tool
 catalog, so a provider rebuilds its prompt cache from the start of the request.

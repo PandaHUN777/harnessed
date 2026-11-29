@@ -4,11 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from harnessed import Agent, Compaction, Context, Instructions, SystemPrompt
+from harnessed import Agent, Compaction, Context, Instructions, Skill, SystemPrompt
 from harnessed.errors import ConfigError
 from harnessed.models import ToolCall, ToolStatus
-from harnessed.plugins import Rules, Skill, Skills, Spill, when
-from harnessed.plugins.skills import SkillCatalog
+from harnessed.plugins import Rules, Skills, Spill, when
+from harnessed.skills import SkillCatalog
+from harnessed.skills.tools import SkillTools
 from harnessed.testing import ExtractiveSummarizer, ScriptedModel, call
 from harnessed.tools import ToolRegistry
 
@@ -367,9 +368,10 @@ async def test_runtime_mount_adds_the_catalog_to_the_system_prompt_until_unmount
         async with session.mount(skills):
             prompt = await session.prompt.render()
             assert prompt.startswith("Fixed rules.\n\n") and "Write notes." in prompt
-            assert SkillCatalog in session.scope
+            (entry,) = session.scope[SkillCatalog].entries
+            assert entry.info.name == "notes"
         assert session.scope[ToolRegistry].definitions == ()
-        assert SkillCatalog not in session.scope
+        assert session.scope[SkillCatalog].entries == ()
         assert await session.prompt.render() == "Fixed rules."
         assert not session.state().plugin_values
 
@@ -404,7 +406,7 @@ async def test_reloading_after_compaction_updates_the_retained_body_even_with_re
         model=model,
         plugins=[
             skills,
-            Rules([when(tool=Skills.load_skill).note("Follow the complete instructions.")]),
+            Rules([when(tool=SkillTools.load_skill).note("Follow the complete instructions.")]),
         ],
         context=Context(
             compaction=Compaction(

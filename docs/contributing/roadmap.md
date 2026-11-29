@@ -68,7 +68,8 @@ reference validator and opt-in discovery diagnostics that skip malformed skills
 without preventing a session from opening. Resource enumeration could have
 explicit limits for large skill directories. Retaining the skill's base directory
 alongside loaded instructions across compaction would also preserve the context
-needed to resolve relative script and asset paths. These remain proposals.
+needed to resolve relative script and asset paths. A skill could also enable tools
+of its plugin once it is loaded. These remain proposals.
 
 ## Extensions
 

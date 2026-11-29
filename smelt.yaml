@@ -44,6 +44,7 @@ architecture:
         - harnessed.prompts
         - harnessed.runtime
         - harnessed.sessions
+        - harnessed.skills
         - harnessed.tools
         # Streaming and persistence belong to the engine.
         - harnessed.events.codec
@@ -52,16 +53,17 @@ architecture:
         - harnessed.events.registry
         - harnessed.events.stream
       may_depend_on: [kernel, tracing, contracts, events]
-      third_party: {default: deny, allow: [pydantic]}
+      # Only skills/files.py imports YAML, on demand; higher layers reach it through the engine.
+      third_party: {default: deny, allow: [pydantic, yaml]}
     plugins:
       modules: [harnessed.plugins]
       may_depend_on: [kernel, tracing, contracts, events, engine, model_adapters]
-      third_party: {default: deny, allow: [pydantic, pydantic_ai, yaml, fastmcp, mcp, jsonschema, referencing, httpx2, anyio]}
+      third_party: {default: deny, allow: [pydantic, yaml, pydantic_ai, fastmcp, mcp, jsonschema, referencing, httpx2, anyio]}
     experimental:
       # Outside the compatibility policy. Nothing in the SDK may come to depend on it.
       modules: [harnessed.experimental]
       may_depend_on: [kernel, tracing, contracts, events, engine]
-      third_party: {default: deny, allow: [pydantic]}
+      third_party: {default: deny, allow: [pydantic, yaml]}
     model_adapters:
       modules: [harnessed.models.pydantic_ai]
       may_depend_on: [kernel, contracts]
@@ -69,16 +71,16 @@ architecture:
     integrations:
       modules: [harnessed.integrations]
       may_depend_on: [kernel, tracing, contracts, events, engine, plugins]
-      third_party: {default: deny, allow: [pydantic, opentelemetry]}
+      third_party: {default: deny, allow: [pydantic, yaml, opentelemetry]}
     sdk:
       # The root package is the SDK facade. More specific prefixes take precedence.
       modules: [harnessed]
       may_depend_on: [kernel, tracing, contracts, events, engine, plugins, model_adapters]
-      third_party: {default: deny, allow: [pydantic, pydantic_ai]}
+      third_party: {default: deny, allow: [pydantic, yaml, pydantic_ai]}
     testing:
       modules: [harnessed.testing]
       may_depend_on: [kernel, tracing, contracts, events, engine, plugins, model_adapters, sdk]
-      third_party: {default: deny, allow: [pydantic, pydantic_ai, pytest]}
+      third_party: {default: deny, allow: [pydantic, yaml, pydantic_ai, pytest]}
   import_graph:
     type_checking: include
     transitive: true

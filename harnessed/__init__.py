@@ -17,6 +17,7 @@ from .runtime.composition import PluginValidation
 from .runtime.plugin import Plugin, PluginConfig, Service
 from .runtime.session import Session
 from .sessions.result import RunResult
+from .skills import Skill, SkillSource
 from .tools import ToolContext, ToolError, tool
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,8 @@ __all__ = [
     "Service",
     "Session",
     "SessionStatus",
+    "Skill",
+    "SkillSource",
     "SystemPrompt",
     "ToolContext",
     "ToolError",

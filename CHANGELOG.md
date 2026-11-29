@@ -18,6 +18,12 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   so a new session can choose among files earlier sessions wrote. Extension code
   runs in the application's process; `ExtensionAction` provides approval keys.
   See the [extensions guide](docs/guides/extensions.md).
+- Plugins can bring their own skills. Override `Plugin.skills()` next to
+  `instructions()` and return `Skill` values, `Skill.from_dir(...)` or absolute
+  folder paths. `plugin.without_skills(*names)` excludes the named skills, or all
+  of them. Skills follow their plugin: a runtime mount adds them and an unmount
+  removes them. See the [skills guide](docs/guides/skills.md).
+- `SkillEntry.plugin` names the plugin contributing a skill.
 
 ### Changed
 
@@ -30,6 +36,20 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   `SystemMessageEvent`, and a provider rebuilds its prompt cache after it.
 - **Breaking:** `SectionDelivery` and the `section_delivery=` argument of
   `session.mount()` have been removed.
+- **Breaking:** `Skill` moved to `harnessed`, and `SkillCatalog`, `SkillEntry`,
+  `SkillInfo` and `LoadedSkill` moved to `harnessed.skills`.
+- **Breaking:** the session provides `load_skill` and `read_skill_file` while a
+  plugin contributes skills. Their selectors moved from `Skills` to `SkillTools`
+  in `harnessed.skills.tools`, so they can no longer be excluded or configured on
+  a `Skills` recipe. `SkillCatalog` is available in every session.
+- **Breaking:** `skills` is a reserved method name on `Plugin` classes.
+- `Skills` no longer claims a slot, so an agent can list several. Plugins that
+  contribute the same skill name raise `PluginConflict`; within one plugin earlier
+  sources still win.
+- The catalog of all listed plugins is one section after the plugin instructions.
+  `without_instructions()` and `with_instructions()` on `Skills` no longer change it.
+- Loaded skill instructions are added to requests only while a plugin contributes
+  that skill. Relative `Skills` folders resolve when the agent is built.
 
 ### Upgrade from 0.29.1
 
@@ -37,6 +57,13 @@ Remove `section_delivery=` from `session.mount()` calls and the `SectionDelivery
 import. Replace `SectionDelivery.IGNORE` with
 `session.mount(plugin.without_instructions())`. Guidance that must stay out of
 the system prompt belongs in a `PrepareRequest` hook of the plugin.
+
+Import `Skill` from `harnessed` and the other skill types from `harnessed.skills`.
+Replace `Skills.load_skill` and `Skills.read_skill_file` selectors with those of
+`harnessed.skills.tools.SkillTools`. Deny `read_skill_file` with a tool policy where
+it was excluded with `without_tools()`, and use `without_skills()` where
+`without_instructions()` hid a `Skills` catalog. Rename methods, tools and class
+attributes called `skills` on your `Plugin` classes. Saved sessions need no migration.
 
 ## 0.29.1 (2026-11-25)
 
