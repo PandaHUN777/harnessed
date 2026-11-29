@@ -226,7 +226,7 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
 
     def _configured_copy(self) -> Self:
         if self.recipe is not self:
-            raise TypeError("Configure tools on the plugin recipe")
+            raise TypeError("Configure the plugin recipe before mounting it")
         configured: Self = copy(self)
         if (
             configured is self

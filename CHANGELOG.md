@@ -2,10 +2,10 @@
 
 Harnessed 0.x is **alpha software**. APIs and persisted session formats may
 change in minor releases before 1.0. See the
-[release notes and compatibility policy](docs/releases.md).
+[compatibility policy](docs/releases.md).
 Version-specific breaking changes and upgrade instructions are recorded below.
 
-## Unreleased
+## 0.31.0 (Unreleased)
 
 ### Added
 
@@ -46,7 +46,7 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   `agent.describe()` now start with the plugins placed for `model=`, `context=`,
   `instructions=`, `approvals=` and `loop=`, together with `TokenEstimates()` and
   `SkillTools()`.
-  `CompositionDescription.loop` is `None` while the slot is empty.
+  `CompositionDescription.loop` is typed as `str | None`.
 - **Breaking:** `Context` is no longer a dataclass. Its arguments are
   keyword-only, and `dataclasses.replace()` no longer applies to it.
 - **Breaking:** listing a second `Approvals`, `Context` or `AgentLoop` in
@@ -68,35 +68,46 @@ Version-specific breaking changes and upgrade instructions are recorded below.
 - `Agent(context=...)` accepts any `ContextStrategy`, and `agent.context` is
   typed as `ContextStrategy`.
 - When compaction cannot shorten the history after a provider context overflow,
-  a retried request now finishes with `ModelAttemptOutcome.EXHAUSTED` instead of
-  `FAILED`.
+  the failed request records `ModelAttemptOutcome.EXHAUSTED` instead of `FAILED`.
 - A `Context` mounted with `session.mount()` now also applies its tool output
   limit, from the next tool call until it is unmounted.
 - `Compaction(llm="provider:model")` is resolved when the agent is built instead
   of when a session opens. One summarization model instance serves every session
   of that agent, like the main model.
 
+### Fixed
+
+- When a custom loop rejects its input before a model step, the session removes
+  that input and records the turn end in the same commit. Other queued inputs
+  remain available and reopening the session does not replay the rejected input.
+- Resolving a named summarization model preserves custom `Context` subclasses.
+
 ### Upgrade from 0.30.0
 
 Code that reads `agent.plugins` or `agent.describe().plugins` now also sees the
-plugins `Agent` places for its other arguments. Skip the first
-`len(Agent().plugins)` entries, plus one when `model=` is set, to get the
-`plugins=` list. Construct `Context(...)` with keyword arguments. Typed code
-that reads `AgentLoop` settings from `agent.loop`, or `Context` settings from
-`agent.context`, keeps its own reference to the object it passed. Import
-`SkillTools` from `harnessed` instead of `harnessed.skills.tools`.
+plugins `Agent` places for its other arguments. Keep your own list if you need
+to reuse only the recipes supplied through `plugins=`. Pass `Approvals`, `Context`
+and `Loop` implementations through `approvals=`, `context=` and `loop=`.
+Use `Harness` for an explicit list with different defaults.
 
-Replace calls to `without_skills()` and `without_tools()` by selecting plugins
-with the capabilities you need or using options the plugin author provides.
-Authors can return the selected sources from `skills()` and place independently
-selectable `@tool` declarations in separate plugins. An omitted tool reports
-`ToolAvailability.NOT_REGISTERED` when no active registration supplies it.
+Construct `Context(...)` with keyword arguments and build a new instance to change
+its settings. Code that reads concrete built-in settings can keep the
+`AgentLoop` or `Context` object it passed to `Agent`. Import `SkillTools` from
+`harnessed` for tool selectors. `Agent` already includes the plugin.
 
-For `with_instructions()` and `without_instructions()`, use a plugin-provided
-configuration option or select a plugin with the desired guidance. Authors
-can return an empty `SystemPrompt()` from `instructions()` to omit the block.
+| Previous recipe method | Replacement |
+| --- | --- |
+| `without_skills(...)` | Select a plugin that provides the desired skills, or configure the sources returned by `skills()`. |
+| `without_tools(...)` | Select plugins with the tools you need. Authors can move independently selectable tools into separate plugins. Handle `ToolAvailability.NOT_REGISTERED` for tools with no active registration. |
+| `with_instructions(...)` and `without_instructions()` | Use plugin configuration or select a plugin with the desired guidance. Return an empty `SystemPrompt()` from `instructions()` to omit a block. |
+
 Put application-wide guidance in `Agent(instructions=...)` or list a
-`SystemPrompt` in `Harness(...)`.
+`SystemPrompt` in `Harness(...)`. When constructing a `Harness`, use an explicit
+model object for `Compaction(llm=...)`.
+
+Sessions saved by 0.30.0 open directly. See
+[read compatibility](docs/guides/sessions.md#read-compatibility-and-offline-migration)
+when upgrading from an older storage format.
 
 ## 0.30.0 (2026-11-29)
 
@@ -1297,8 +1308,7 @@ Conversation state is now format **3** and standalone audit envelopes are
 version **6**. Checkpoints and JSON stores remain format **3**, containing the
 new state format. Older state/audit values are rejected without migration;
 retain old application environments when their stored conversations must remain
-readable. See the [compaction guide](docs/guides/compaction.md) and
-[release overview](docs/releases.md#0160-2026-11-10) for current contracts.
+readable. See the [compaction guide](docs/guides/compaction.md) for current contracts.
 
 ## 0.15.1 (2026-11-10)
 
@@ -3000,7 +3010,7 @@ review; `ToolCallFinishedEvent` carries the final reviewed result.
   Start a new session store when upgrading persisted applications.
 
 See the [event guide](docs/guides/events.md) for lifecycle phases and the
-[release history](docs/releases.md) for published versions.
+[GitHub releases](https://github.com/mathisarends/harnessed/releases) for published versions.
 
 ### Request and execution migration
 

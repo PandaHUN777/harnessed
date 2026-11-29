@@ -68,8 +68,9 @@ the same capability.
 
 `agent.describe()` shows the selected model, loop and every plugin a session
 mounts, before a session opens. The list starts with the plugins `Agent` places
-for `model=`, `context=`, `instructions=`, `approvals=` and `loop=`. Inspect
-`session.tools` for currently available tools.
+for `model=`, `context=`, `instructions=`, `approvals=` and `loop=`, along with
+`TokenEstimates()` and `SkillTools()`. Inspect `session.tools` for currently
+available tools.
 The SDK collects each plugin's instructions in list order by default.
 See [ordered instructions](context.md#plugin-instructions-are-collected-by-default)
 and run `uv run python -m examples.plugin_authoring.01_explicit_composition` for an offline example.
@@ -79,11 +80,11 @@ demand. See [skills a plugin brings](skills.md#skills-a-plugin-brings).
 
 ### Build the list without Agent
 
-`Harness(*plugins)` takes the complete list and adds nothing to it. `Agent` is
-a shorthand over it, written with public names only:
+`Harness(*plugins)` takes an explicit list of capabilities:
 
 ```python
 from harnessed import AgentLoop, Approvals, Harness, SystemPrompt
+from harnessed.plugins import Filesystem, FilesystemAction, LocalWorkspace
 
 harness = Harness(
     model,
@@ -98,15 +99,16 @@ harness = Harness(
 The `model`, `prompt`, `approvals`, `context` and `loop` slots each hold one
 plugin. List the model and the `SystemPrompt` as they are: both are values
 shared by every session, so the harness publishes them instead of rebuilding
-them per session like a plugin. A harness requires only a loop. Without a
-`SystemPrompt` it renders the plugins' instructions alone. Leaving out `Approvals` runs every tool. Leaving
-out `Context` keeps only the default tool output limit and compacts nothing.
+them per session like a plugin. The harness requires a loop at construction and a
+model when opening a session. Without a `SystemPrompt` it renders the plugins'
+instructions alone. Leaving out `Approvals` runs every tool. Leaving out
+`Context` keeps only the default tool output limit and compacts nothing.
 
 `Agent` lists two more plugins. `TokenEstimates()` provides the token counter
 that `Context`, `Spill` and `Rules` need, and `SkillTools()` fills the
 `skill_tools` slot with the tools that load skills. Add them to a harness that
-lists such plugins or plugins with skills; it reports a missing one when it is
-built or when a session opens. See the
+lists such plugins or plugins with skills. The harness checks their
+requirements when a session opens. See the
 [SDK reference](../reference/sdk.md#harness).
 
 ### Write your own loop
@@ -120,15 +122,15 @@ from harnessed import ActiveTurn, Harness, Loop
 
 
 class SingleStep(Loop):
-    """Answer with one model step; tool results are not sent back to the model."""
+    """Run at most one model step per turn."""
 
     async def run_turn(self, turn: ActiveTurn) -> None:
         await turn.start(max_steps=1)
-        if await turn.step() is not None:
+        if turn.steps or await turn.step() is not None:
             await turn.end()
 
 
-harness = Harness(model, SingleStep(), Filesystem())
+harness = Harness(model, SingleStep())
 ```
 
 `turn.start()` records the start of the queued turn, or keeps the recorded start

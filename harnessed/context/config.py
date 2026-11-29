@@ -2,7 +2,7 @@ import inspect
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from copy import copy
-from typing import Annotated, Self
+from typing import Annotated, Self, override
 
 from pydantic import AfterValidator, Field
 from pydantic.dataclasses import dataclass
@@ -208,6 +208,22 @@ class Context(ContextStrategy[ContextConfig], needs=(TokenCounter,)):
     @property
     def reserve_tokens(self) -> int:
         return self.config.reserve_tokens
+
+    def with_compaction_model(self, model: Model) -> Self:
+        """Copy this recipe with a resolved model for its existing compaction policy."""
+        compaction = self.compaction
+        if compaction is None:
+            raise ConfigError("Selecting a summarization model requires a Compaction policy")
+        configured = self._configured_copy()
+        configured.compaction = compaction.with_llm(model)
+        return configured
+
+    @override
+    def create_instance(self) -> Self:
+        instance = super().create_instance()
+        # A resolved model belongs to the recipe and is shared across activations.
+        instance.compaction = self.compaction
+        return instance
 
     async def setup(self, scope: PluginScope) -> None:
         scope.provide(ContextBudget, ContextBudget(self.max_tokens, self.reserve_tokens))

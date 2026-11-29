@@ -72,8 +72,9 @@ the tool. `@hook` observes the selected event type across the session.
 The agent appends each plugin's instruction block to its own instructions, in
 plugin-list order; `print(agent.prompt)` shows every section and its origin.
 
-`Agent` is reusable configuration. Each argument places one plugin and `plugins=`
-adds yours. Configure the loop with `loop=AgentLoop(max_steps=...)`. Tools run by default.
+`Agent` is reusable configuration. Its model, prompt, approvals, context and loop
+arguments select plugins alongside yours. Configure the loop with
+`loop=AgentLoop(max_steps=...)`. Tools run by default.
 To restrict the agent to the calculator, pass
 `approvals=Approvals(allow=[Calculator.add])`. An empty allowlist denies every tool.
 `agent.run()` opens a session for one turn. Use `agent.session()`
@@ -135,13 +136,13 @@ print(coder.describe())  # model, loop, every plugin, its slot and what it needs
 
 ### Build the list yourself
 
-`Agent` is a convenience over `Harness`, which takes the plugin list and adds
-nothing to it. Use it when you want to leave out or replace what `Agent` places
-for you:
+`Harness` takes an explicit plugin list. Use it to select the capabilities you
+need:
 
 ```python
 from harnessed import AgentLoop, Harness, SystemPrompt
 from harnessed.models.pydantic_ai import PydanticAIModel
+from harnessed.plugins import Filesystem, LocalWorkspace
 
 harness = Harness(
     PydanticAIModel("deepseek:deepseek-chat"),  # slot: model
@@ -152,7 +153,7 @@ harness = Harness(
 )
 ```
 
-A harness needs only a loop. Without a `SystemPrompt` it renders the plugins'
+A session needs a model and a loop. Without a `SystemPrompt` it renders the plugins'
 instructions alone, and without `Approvals` every tool runs. Add `TokenEstimates()`
 for plugins that count tokens, such as `Context`, and `SkillTools()` for plugins
 that bring skills. `Agent` uses only public names,

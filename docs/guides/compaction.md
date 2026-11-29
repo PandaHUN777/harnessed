@@ -239,45 +239,11 @@ A `Harness` without a plugin in the `context` slot compacts nothing, and
 
 ## Replace the context strategy
 
-`Context` is the built-in plugin of the `context` slot. Subclass
-`ContextStrategy` to decide yourself how requests stay within the context
-window:
-
-```python
-from dataclasses import replace
-
-from harnessed import Agent, ContextStrategy
-from harnessed.models import Model, ModelRequest
-
-
-class LastMessages(ContextStrategy):
-    """Send only the most recent messages; the history itself stays complete."""
-
-    def __init__(self, keep: int) -> None:
-        super().__init__()
-        self.keep = keep
-
-    async def prepare(self, request: ModelRequest, *, model: Model) -> ModelRequest:
-        return replace(request, messages=request.messages[-self.keep :])
-
-
-agent = Agent(model=model, context=LastMessages(keep=20))
-```
-
-The session asks the strategy at three points, and each operation defaults to
-doing nothing:
-
-- `prepare(request, model=...)` returns the request to send for a step.
-- `recover(request, model=...)` runs after the provider rejected a request as
-  too long. `True` retries the turn once with a new step; `False` fails it with
-  the provider's error.
-- `compact(request, model=...)` runs for `session.compact()` and returns the
-  `CompactionAppliedEvent` it recorded, or `None`.
-
-A custom strategy replaces `Context` as a whole, including its input budget
-and tool output limit; the default tool output limit of 32,000 characters still
-applies. Summaries recorded in the session history remain the work of `Context`.
-`session.mount(strategy)` lets a strategy answer until it is unmounted.
+Pass a [`ContextStrategy`](../reference/sdk.md#context-strategy) to
+`Agent(context=...)`, list it in a `Harness`, or use `session.mount(strategy)`
+for a temporary replacement. A custom strategy takes over request preparation,
+overflow recovery and manual compaction. The default tool output limit of
+32,000 characters applies unless the composition configures another limit.
 
 Run the [offline policy comparison](examples.md) with
 `uv run python -m examples.applications.12_compaction_policies`.

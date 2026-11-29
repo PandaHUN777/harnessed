@@ -85,9 +85,5 @@ def _with_resolved_models(context: ContextStrategy) -> ContextStrategy:
     compaction = context.compaction
     if compaction is None or not isinstance(compaction.llm, str):
         return context
-    return Context(
-        max_tokens=context.max_tokens,
-        max_tool_output_chars=context.max_tool_output_chars,
-        compaction=compaction.with_llm(PydanticAIModel(compaction.llm)),
-        reserve_tokens=context.reserve_tokens,
-    )
+    model = PydanticAIModel(compaction.llm)
+    return context.with_compaction_model(model)
