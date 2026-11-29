@@ -9,14 +9,15 @@
 A composable Python agent SDK in which everything is a plugin.
 
 Inspired by [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness),
-the agent itself is a small, fixed loop around a model. Every capability is a
-plugin you list explicitly: files, shell, skills, MCP servers, subagents, output
-spill and your own tools. The built-in plugins use the same public API as yours,
-so you can read, replace or leave out any of them. A plugin keeps its tools,
+the agent itself is a small, fixed loop around a model. List plugins for files,
+shell, skill sources, MCP servers, subagents, output spill and your own tools.
+The built-in plugins use the same public API as yours, so you can read, replace
+or leave out any of them. A plugin keeps its tools,
 instructions and event hooks together and reaches other plugins through typed
 services, on a dependency-injection kernel inspired by
-[Cordis](https://github.com/cordiverse/cordis). Harnessed owns the loop and every
-plugin's lifetime; it adds no hidden default plugins.
+[Cordis](https://github.com/cordiverse/cordis). Harnessed owns the loop and plugin
+lifetimes. When a session has skills, it offers tools to load them and read
+their resources.
 
 Python **3.12-3.14**, Pydantic v2. Optional provider integrations use PydanticAI's
 Direct API.

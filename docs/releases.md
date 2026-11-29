@@ -6,8 +6,9 @@ is the complete version history and upgrade reference.
 
 ## 0.30.0 (Unreleased)
 
-Plugins can [contribute skills](guides/skills.md#skills-a-plugin-brings), and
-runtime mounts add their instructions to the system prompt. The experimental
+Plugins can contribute [skills](guides/skills.md#skills-a-plugin-brings) and
+[MCP servers](guides/mcp.md#bring-servers-with-a-plugin). Runtime mounts add
+their instructions to the system prompt. The experimental
 [`Extensions` plugin](guides/extensions.md) loads and replaces plugins from files.
 
 **Upgrade.** Update runtime mount calls and skill imports and configuration

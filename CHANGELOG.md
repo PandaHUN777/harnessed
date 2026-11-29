@@ -27,8 +27,6 @@ Version-specific breaking changes and upgrade instructions are recorded below.
 - Plugins can declare their own MCP servers with `Plugin.mcp_servers()`. Each
   activation owns the connections and remote tools. See the
   [MCP guide](docs/guides/mcp.md#bring-servers-with-a-plugin).
-  If a plugin already defines a tool method called `mcp_servers`, rename the
-  method and use `@tool(name="mcp_servers")` to preserve its model-facing name.
 
 ### Changed
 
@@ -43,11 +41,11 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   `session.mount()` have been removed.
 - **Breaking:** `Skill` moved to `harnessed`, and `SkillCatalog`, `SkillEntry`,
   `SkillInfo` and `LoadedSkill` moved to `harnessed.skills`.
-- **Breaking:** the session provides `load_skill` and `read_skill_file` while a
-  plugin contributes skills. Their selectors moved from `Skills` to `SkillTools`
-  in `harnessed.skills.tools`, so they can no longer be excluded or configured on
-  a `Skills` recipe. `SkillCatalog` is available in every session.
-- **Breaking:** `skills` is a reserved method name on `Plugin` classes.
+- **Breaking:** the session registers `load_skill` and `read_skill_file` at startup
+  and offers both tools while the live `SkillCatalog` contains skills. Their
+  selectors moved from `Skills` to `SkillTools` in `harnessed.skills.tools`.
+  Policies can reference them before skills are mounted.
+- **Breaking:** `skills` and `mcp_servers` are reserved method names on `Plugin` classes.
 - `Skills` no longer claims a slot, so an agent can list several. Plugins that
   contribute the same skill name raise `PluginConflict`; within one plugin earlier
   sources still win.
@@ -65,10 +63,13 @@ the system prompt belongs in a `PrepareRequest` hook of the plugin.
 
 Import `Skill` from `harnessed` and the other skill types from `harnessed.skills`.
 Replace `Skills.load_skill` and `Skills.read_skill_file` selectors with those of
-`harnessed.skills.tools.SkillTools`. Deny `read_skill_file` with a tool policy where
-it was excluded with `without_tools()`, and use `without_skills()` where
-`without_instructions()` hid a `Skills` catalog. Rename methods, tools and class
-attributes called `skills` on your `Plugin` classes. Saved sessions need no migration.
+`harnessed.skills.tools.SkillTools`. Tool policies can block calls to
+`read_skill_file` while it remains visible. Remove any per-recipe skill tool
+overrides or exclusions and rename custom tools using the two reserved names.
+Use `without_skills()` where `without_instructions()` hid a `Skills` catalog.
+Rename methods and class attributes already called `skills` or `mcp_servers` on
+your `Plugin` classes. For a renamed tool, use `@tool(name=...)` to preserve its
+model-facing name. Saved sessions need no migration.
 
 ## 0.29.1 (2026-11-25)
 

@@ -1,17 +1,10 @@
-import asyncio
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from itertools import chain
 from typing import Protocol
 from xml.sax.saxutils import escape, quoteattr
 
-from harnessed.kernel import (
-    PluginHandle,
-    PluginLike,
-    PluginScope,
-    RegistrationState,
-    Scope,
-)
+from harnessed.kernel import PluginScope, RegistrationState, Scope
 from harnessed.prompts import Instructions, SystemPrompt, SystemPromptStore
 from harnessed.prompts.values import PromptComposition, PromptContribution
 
@@ -52,25 +45,13 @@ class SkillRegistry:
     """Own a session's skills for the lifetime of the plugins contributing them.
 
     ``configured`` contributions are read once and join the agent's fixed system
-    prompt. Skills of a plugin mounted later add a section of their own. The
-    ``tools`` plugin is mounted while at least one skill is registered in a started session.
+    prompt. Skills of a plugin mounted later add a section of their own.
     """
 
-    def __init__(
-        self,
-        scope: Scope,
-        *,
-        tools: PluginLike,
-        configured: Iterable[SkillContribution] = (),
-    ) -> None:
-        self._scope = scope
-        self._tools = tools
+    def __init__(self, *, configured: Iterable[SkillContribution] = ()) -> None:
         self._contributions = tuple(configured)
         self._configured: tuple[_RecipeSkills, ...] | None = None
         self._registered: list[_Registered] = []
-        self._mounted: PluginHandle | None = None
-        self._started = False
-        self._mounting = asyncio.Lock()
 
     @property
     def entries(self) -> tuple[SkillEntry, ...]:
@@ -80,12 +61,6 @@ class SkillRegistry:
             if registered.registration.active
             for entry in registered.skills.entries
         )
-
-    async def start(self) -> None:
-        """Mount the tools for skills registered before the session services existed."""
-        self._started = True
-        if self._registered:
-            await self._mount_tools()
 
     async def activate(self, recipe: SkillContributor, *, owner: Scope) -> None:
         """Publish the recipe's skills until ``owner`` closes."""
@@ -99,7 +74,6 @@ class SkillRegistry:
         if not skills.entries:
             return
         owner.register(self._installation(skills))
-        await self._mount_tools()
         if mounted_later:
             text = await _section(skills.entries, owner)
             owner[SystemPromptStore].section(text, owner=owner)
@@ -130,25 +104,9 @@ class SkillRegistry:
             check_unique(chain(*(item.entries for item in distinct), skills.entries))
             registered = _Registered(skills, registration)
             self._registered.append(registered)
-
-            async def remove() -> None:
-                self._registered.remove(registered)
-                await self._unmount_tools()
-
-            return remove
+            return lambda: self._registered.remove(registered)
 
         return install
-
-    async def _mount_tools(self) -> None:
-        async with self._mounting:
-            if self._started and self._mounted is None:
-                self._mounted = await self._scope.plugin(self._tools)
-
-    async def _unmount_tools(self) -> None:
-        async with self._mounting:
-            if self._mounted is not None and not self._registered:
-                handle, self._mounted = self._mounted, None
-                await handle.aclose()
 
 
 def skill_prompt(configured: Iterable[SkillContribution]) -> PromptContribution:
