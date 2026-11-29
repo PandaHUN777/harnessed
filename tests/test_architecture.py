@@ -52,6 +52,7 @@ def test_runtime_components_and_hooks_do_not_reference_the_application_session()
     owners = {
         "runtime/session.py",
         "runtime/opener.py",
+        "runtime/harness.py",
         "runtime/agent_loop.py",
         "children/contracts.py",
         "children/execution.py",
@@ -207,6 +208,7 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
         "Decision",
         "File",
         "FinalStepPolicy",
+        "Harness",
         "Inject",
         "Instructions",
         "Image",
@@ -231,6 +233,26 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
         "SessionStatus",
         "PluginValidation",
     }
+
+
+def test_agent_is_built_from_public_names_only():
+    """Agent adds no capability to a Harness, so an application can write its own."""
+    facades = (
+        "harnessed",
+        "harnessed.errors",
+        "harnessed.models",
+        "harnessed.models.pydantic_ai",
+    )
+    public = {name for facade in facades for name in importlib.import_module(facade).__all__}
+    tree = ast.parse((PACKAGE / "agent.py").read_text(encoding="utf-8"))
+    imported = {
+        alias.name
+        for node in tree.body
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("harnessed")
+        for alias in node.names
+    }
+    assert imported
+    assert imported - public == set()
 
 
 def test_kernel_scope_has_one_canonical_public_name():

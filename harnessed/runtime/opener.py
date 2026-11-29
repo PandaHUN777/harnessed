@@ -27,7 +27,6 @@ async def open_session(
     scope: Scope,
     state: SessionState | SessionRecovery | None,
     *,
-    loop: AgentLoop,
     pending: tuple[PluginSpec, ...],
     plugin_validation: PluginValidation,
     store: SessionStore | None = None,
@@ -73,6 +72,9 @@ async def open_session(
     if recovery is not None:
         await log.restore(recovery)
         _restore_output_schemas(scope[OutputTypes], log)
+    loop = scope.get(AgentLoop)
+    if loop is None:
+        raise ConfigError("The plugin in the 'loop' slot must provide AgentLoop")
     runtime = loop.create(scope, log)
     try:
         await scope.install(

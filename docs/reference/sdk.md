@@ -262,20 +262,22 @@ Run-only backends explicitly reject background starts. See
 ## Agent
 
 `Agent(*, model=None, instructions=None, approvals=None, context=None, plugins=(), loop=None,
-plugin_validation=PluginValidation.ERROR)` resolves reusable configuration.
+plugin_validation=PluginValidation.ERROR)` resolves reusable configuration. It is a
+[`Harness`](#harness) whose arguments each place one entry, in the order model,
+context, system prompt, approvals and loop, followed by `plugins`.
 
 | Member | Behavior |
 | --- | --- |
 | model | Harnessed Model or provider:model string; wrap native models with PydanticAIModel |
-| instructions | Application instructions as text or a SystemPrompt, followed by the selected plugins' instructions |
+| instructions | Application instructions as text or a SystemPrompt, followed by the selected plugins' instructions. |
 | approvals | Application approval rules, defaulting to allow |
-| context | Context window, tool output character limit and optional history compaction |
+| context | Context window, tool output character limit and optional history compaction. A summarization model name is resolved when the agent is built |
 | plugins | Iterable of Plugin instances and nested lists or tuples, flattened in order |
-| loop | AgentLoop value with step limits, tool execution and output retries; defaults to `AgentLoop()` |
+| loop | AgentLoop with step limits, tool execution and output retries; defaults to `AgentLoop()` |
 | plugin_validation | ERROR rejects unresolved plugins at session startup; WARN emits PluginDependencyWarning and retains them for later activation |
-| agent.plugins | Flat tuple of configured plugins |
-| agent.loop | The configured AgentLoop |
-| agent.describe() | Immutable CompositionDescription with the configured plugins in order |
+| agent.plugins | Flat tuple of every plugin a session mounts: the ones placed for the other arguments, then `plugins` |
+| agent.model, agent.instructions, agent.approvals, agent.context, agent.loop | The values the agent was built from |
+| agent.describe() | Immutable CompositionDescription with every plugin in mount order, and under `fixed` the services mounted before the list |
 | agent.prompt | Inspectable PromptComposition with final order, origins and format |
 | agent.session(*, state=None, id=None, store=None, commit_timeout_seconds=None, restore_outputs=()) | Open a Session; with id and store it reopens what the store holds for that ID or starts fresh, and writes every commit through store.write inside log admission, which must not write to or flush its own session; commit_timeout_seconds bounds each write and fails it with CommitTimeout, shared by subagent sessions; state continues an in-memory SessionState or SessionRecovery |
 | agent.run(content, state=None, **options) | Run one turn from text or a Message and return its terminal result and state |
@@ -335,6 +337,32 @@ tuple contains immutable `PluginDependencyIssue` snapshots with `.plugin`
 and permits later activation. Setup failures still propagate in either mode.
 See [startup validation](../guides/plugins.md#session-startup-validation).
 
+## Harness
+
+`Harness(*plugins, plugin_validation=PluginValidation.ERROR)` opens sessions from
+an explicit plugin list and mounts nothing else. Nested lists and tuples are
+flattened. A `Model` and a `SystemPrompt` are listed as they are, because they
+are values shared by every session and not plugins rebuilt per session. It has the `plugins`, `prompt`, `describe()`, `session()`, `run()` and
+`child_session()` members listed for `Agent`. Import `Harness`, `SystemPrompt`,
+`AgentLoop`, `Approvals`, `Context` and `Service` from `harnessed`.
+
+| Slot | Plugin | Without it |
+| --- | --- | --- |
+| model | A `Model`, or `Service(Model, model)` | The session does not open |
+| loop | `AgentLoop(...)` | `ConfigError` when the harness is built |
+| prompt | A `SystemPrompt`; the prompt renderer mounts at its position | The renderer mounts first and renders the plugins' instructions and skills alone |
+| approvals | `Approvals(...)` | Every tool runs |
+| context | `Context(...)` | No input budget or compaction; tool output is limited to 32,000 characters |
+
+A slot holds one plugin; a second raises `PluginConflict`. A harness resolves no
+model names: pass `Model` instances, including `Compaction(llm=model)`. The session
+log, tool registry, system prompt store and token counter are not plugins in the
+list. They are the vocabulary plugins build on; `describe().fixed` names them, and
+`Service(TokenCounter, value)` replaces the token counter.
+
+`Agent` imports public names only, so an application can write its own shorthand
+over `Harness`.
+
 ## Composition
 
 Compose an agent with a model, instructions, loop, context, approvals and
@@ -343,7 +371,8 @@ any depth. Every leaf must be a `Plugin` instance. Two plugins claiming the
 same slot raise `PluginConflict`. Return plain lists from composition functions
 and include conditional features when building the list. `agent.describe()` exposes
 the configured model and loop and a tuple of plugin descriptions with their names,
-slots and declared dependencies. The runtime mounts this configuration for each
+slots and declared dependencies. The tuple includes the plugins placed for the
+other arguments. The runtime mounts this configuration for each
 session. See [plugin composition](../guides/plugins.md).
 
 Start with `Agent(model="openai-responses:gpt-6.1-terra")` to select a model.

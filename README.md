@@ -9,14 +9,15 @@
 A composable Python agent SDK in which everything is a plugin.
 
 Inspired by [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness),
-the agent itself is a small, fixed loop around a model. Every capability is a
+the agent itself is a small loop around a model. Every capability is a
 plugin you list explicitly: files, shell, skills, MCP servers, subagents, output
 spill and your own tools. The built-in plugins use the same public API as yours,
 so you can read, replace or leave out any of them. A plugin keeps its tools,
 instructions and event hooks together and reaches other plugins through typed
 services, on a dependency-injection kernel inspired by
-[Cordis](https://github.com/cordiverse/cordis). Harnessed owns the loop and every
-plugin's lifetime; it adds no hidden default plugins.
+[Cordis](https://github.com/cordiverse/cordis). Harnessed owns every plugin's
+lifetime and mounts no plugin you cannot see: the model, the loop, approvals and
+the context policy are plugins too, and `agent.describe()` lists all of them.
 
 Python **3.12-3.14**, Pydantic v2. Optional provider integrations use PydanticAI's
 Direct API.
@@ -70,8 +71,8 @@ the tool. `@hook` observes the selected event type across the session.
 The agent appends each plugin's instruction block to its own instructions, in
 plugin-list order; `print(agent.prompt)` shows every section and its origin.
 
-`Agent` is reusable configuration: a fixed runtime core plus exactly the plugins
-you list. Configure the loop with `loop=AgentLoop(max_steps=...)`. Tools run by default.
+`Agent` is reusable configuration. Each argument places one plugin and `plugins=`
+adds yours. Configure the loop with `loop=AgentLoop(max_steps=...)`. Tools run by default.
 To restrict the agent to the calculator, pass
 `approvals=Approvals(allow=[Calculator.add])`. An empty allowlist denies every tool.
 `agent.run()` opens a session for one turn. Use `agent.session()`
@@ -130,6 +131,29 @@ coder = Agent(
 
 print(coder.describe())  # model, loop, every plugin, its slot and what it needs
 ```
+
+### Build the list yourself
+
+`Agent` is a convenience over `Harness`, which takes the plugin list and adds
+nothing to it. Use it when you want to leave out or replace what `Agent` places
+for you:
+
+```python
+from harnessed import AgentLoop, Harness, SystemPrompt
+from harnessed.models.pydantic_ai import PydanticAIModel
+
+harness = Harness(
+    PydanticAIModel("deepseek:deepseek-chat"),  # slot: model
+    SystemPrompt("You are a careful coding agent."),  # slot: prompt
+    AgentLoop(max_steps=40),  # slot: loop
+    LocalWorkspace(root="."),
+    Filesystem(),
+)
+```
+
+A harness needs only a loop. Without a `SystemPrompt` it renders the plugins'
+instructions alone, and without `Approvals` every tool runs. `Agent` uses only public names,
+so you can write your own shorthand the same way.
 
 ### Swap the workspace, keep the tools
 

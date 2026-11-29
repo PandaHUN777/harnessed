@@ -1,15 +1,17 @@
 import inspect
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from typing import Annotated
+from copy import copy
+from typing import Annotated, Self
 
-from pydantic import AfterValidator, ConfigDict, Field
+from pydantic import AfterValidator, Field
 from pydantic.dataclasses import dataclass
 
 from harnessed.errors import ConfigError
 from harnessed.kernel import PluginScope
 from harnessed.models import Model
 from harnessed.models.values import VALUE_CONFIG
+from harnessed.runtime.plugin import Plugin, PluginConfig
 
 from .budget import ContextBudget
 from .compaction import (
@@ -19,6 +21,7 @@ from .compaction import (
     Summarizer,
 )
 from .meter import ContextState
+from .tool_output_limit import ToolOutputLimit
 
 _DEFAULT_RATIO = 0.8
 
@@ -129,10 +132,22 @@ class Compaction:
         self.llm = llm
         self.prompt = prompt
 
-    async def install(
-        self, scope: PluginScope, *, resolve_model: Callable[[Model | str | None], Model | None]
-    ) -> None:
-        backend = resolve_model(self.llm)
+    def with_llm(self, llm: Model) -> Self:
+        """Return a copy that summarizes with this model instead of the configured one."""
+        if not isinstance(llm, Model):
+            raise ConfigError("llm must be a Harnessed Model; wrap native models first")
+        configured = copy(self)
+        configured.llm = llm
+        return configured
+
+    async def install(self, scope: PluginScope) -> None:
+        """Publish the compaction policy, entering a summarization model that needs it."""
+        backend = self.llm
+        if isinstance(backend, str):
+            raise ConfigError(
+                f"Compaction(llm={backend!r}) names a model; Agent resolves names, "
+                "a Harness needs a Model instance"
+            )
         if isinstance(backend, AbstractAsyncContextManager):
             await scope.enter(backend)
         scope.provide(
@@ -143,18 +158,51 @@ class Compaction:
         )
 
 
-@dataclass(frozen=True, config=ConfigDict(strict=True, arbitrary_types_allowed=True))
-class Context:
-    """Bound model input and individual tool results. Summarize history when configured."""
-
+class ContextConfig(PluginConfig):
     max_tokens: Annotated[int, Field(ge=1)] | None = None
     max_tool_output_chars: Annotated[int, Field(ge=256)] = 32_000
-    compaction: Compaction | None = None
     reserve_tokens: Annotated[int, Field(ge=0)] = 0
 
-    async def install(
-        self, scope: PluginScope, *, resolve_model: Callable[[Model | str | None], Model | None]
+
+_DEFAULT_CONTEXT = ContextConfig()
+
+
+class Context(Plugin[ContextConfig], slot="context"):
+    """Bound model input and individual tool results. Summarize history when configured."""
+
+    def __init__(
+        self,
+        *,
+        max_tokens: int | None = _DEFAULT_CONTEXT.max_tokens,
+        max_tool_output_chars: int = _DEFAULT_CONTEXT.max_tool_output_chars,
+        compaction: Compaction | None = None,
+        reserve_tokens: int = _DEFAULT_CONTEXT.reserve_tokens,
     ) -> None:
+        if compaction is not None and not isinstance(compaction, Compaction):
+            raise ConfigError("compaction must be a Compaction")
+        super().__init__(
+            config=ContextConfig(
+                max_tokens=max_tokens,
+                max_tool_output_chars=max_tool_output_chars,
+                reserve_tokens=reserve_tokens,
+            )
+        )
+        self.compaction = compaction
+
+    @property
+    def max_tokens(self) -> int | None:
+        return self.config.max_tokens
+
+    @property
+    def max_tool_output_chars(self) -> int:
+        return self.config.max_tool_output_chars
+
+    @property
+    def reserve_tokens(self) -> int:
+        return self.config.reserve_tokens
+
+    async def setup(self, scope: PluginScope) -> None:
         scope.provide(ContextBudget, ContextBudget(self.max_tokens, self.reserve_tokens))
+        scope.provide(ToolOutputLimit, ToolOutputLimit(self.max_tool_output_chars))
         if self.compaction is not None:
-            await self.compaction.install(scope, resolve_model=resolve_model)
+            await self.compaction.install(scope)

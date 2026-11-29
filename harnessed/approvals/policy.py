@@ -14,7 +14,7 @@ from harnessed.events import (
 )
 from harnessed.kernel import PluginScope
 from harnessed.models import Decision, ToolCall
-from harnessed.runtime.plugin import PluginConfig
+from harnessed.runtime.plugin import Plugin, PluginConfig
 from harnessed.tools import PreparedToolCall, ToolRegistry
 from harnessed.tools.references import ToolReference, ToolSelector, tool_selector
 
@@ -139,8 +139,12 @@ class ApprovalsConfig(PluginConfig):
 DEFAULT_APPROVALS = ApprovalsConfig()
 
 
-class Approvals:
-    """Authorize prepared actions. Explicit defaults apply to every unmatched tool."""
+class Approvals(Plugin[ApprovalsConfig], slot="approvals", needs=(ToolRegistry,)):
+    """Authorize prepared actions. Explicit defaults apply to every unmatched tool.
+
+    A session publishes the configured recipe itself, so rules and responders
+    keep the identity the application passed in.
+    """
 
     def __init__(
         self,
@@ -158,8 +162,8 @@ class Approvals:
             raise TypeError("default must be a Decision")
         if default is None:
             default = Decision.ALLOW if allow is None else Decision.DENY
+        super().__init__(config=ApprovalsConfig(timeout_seconds=timeout_seconds))
         self.default = default
-        self.config = ApprovalsConfig(timeout_seconds=timeout_seconds)
         if reviewer is not None and not isinstance(reviewer, ApprovalReviewer):
             raise TypeError("reviewer must implement ApprovalReviewer")
         self.reviewer = reviewer
@@ -190,14 +194,16 @@ class Approvals:
                 return
         self.rules.append((selector, decision))
 
-    def install(self, scope: PluginScope) -> None:
-        scope.provide(ApprovalsConfig, self.config)
-        scope.provide(Approvals, self)
-        if self.approver is not None:
-            scope.provide(Approver, self.approver)
-        if self.reviewer is not None:
-            scope.provide(ApprovalReviewer, self.reviewer)
-        for selector, _ in self.rules:
+    async def setup(self, scope: PluginScope) -> None:
+        # An activation replays the constructor, which cannot re-read one-shot rule iterables.
+        policy = self.recipe
+        scope.provide(ApprovalsConfig, policy.config)
+        scope.provide(Approvals, policy)
+        if policy.approver is not None:
+            scope.provide(Approver, policy.approver)
+        if policy.reviewer is not None:
+            scope.provide(ApprovalReviewer, policy.reviewer)
+        for selector, _ in policy.rules:
             if isinstance(selector, ToolReference):
                 scope[ToolRegistry].reference(selector, owner=scope)
 

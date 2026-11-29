@@ -6,16 +6,17 @@ from harnessed.sessions.log import SessionLog
 from harnessed.tools import ErrorFormatter
 
 from .options import AgentLoopConfig, AgentOptions
+from .plugin import Plugin
 from .session import Session
 
 _DEFAULTS = AgentLoopConfig()
 
 
-class AgentLoop:
+class AgentLoop(Plugin[AgentLoopConfig], slot="loop", provides=True):
     """Settings of the built-in ReAct loop: steps, tool execution and output retries.
 
-    The loop is part of the runtime core rather than a plugin. Pass an instance
-    as ``Agent(loop=...)``; every default is visible in this signature.
+    The loop fills the ``loop`` slot of a composition; every default is visible
+    in this signature. ``Agent(loop=...)`` places it for you.
     """
 
     def __init__(
@@ -29,13 +30,15 @@ class AgentLoop:
         final_step: FinalStepPolicy = _DEFAULTS.final_step,
         error_formatter: ErrorFormatter | None = None,
     ) -> None:
-        self.config = AgentLoopConfig(
-            max_steps=max_steps,
-            tool_timeout_seconds=tool_timeout_seconds,
-            max_parallel_tools=max_parallel_tools,
-            on_max_tokens=on_max_tokens,
-            output_retries=output_retries,
-            final_step=final_step,
+        super().__init__(
+            config=AgentLoopConfig(
+                max_steps=max_steps,
+                tool_timeout_seconds=tool_timeout_seconds,
+                max_parallel_tools=max_parallel_tools,
+                on_max_tokens=on_max_tokens,
+                output_retries=output_retries,
+                final_step=final_step,
+            )
         )
         self.error_formatter = error_formatter
 

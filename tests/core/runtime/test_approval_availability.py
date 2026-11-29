@@ -361,14 +361,14 @@ async def test_replacing_approval_configuration_changes_only_new_questions():
         async with asyncio.timeout(2):
             waiting = asyncio.create_task(session.approvals.request(ToolCall("work"), "permission"))
             await asked.wait()
-            with pytest.raises(TypeError, match="Plugin instance"):
-                await session.mount(
-                    Approvals(default=Decision.ASK, approver=respond, timeout_seconds=1)
-                )
+            handle = await session.mount(
+                Approvals(default=Decision.ASK, approver=respond, timeout_seconds=1)
+            )
             with pytest.raises(ApprovalUnavailable, match=r"timed out after 0.03 seconds"):
                 await waiting
             answer.set()
             assert await session.approvals.request(ToolCall("work"), "permission") is Decision.ALLOW
+            await handle.aclose()
         assert not session.approvals.pending
 
 

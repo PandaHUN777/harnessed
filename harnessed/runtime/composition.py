@@ -1,10 +1,8 @@
-from __future__ import annotations
-
 import warnings
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from harnessed.errors import PluginConflict, PluginDependencyError, PluginDependencyWarning
 from harnessed.kernel import (
@@ -16,8 +14,7 @@ from harnessed.models import Model
 
 from .plugin import Plugin, Service
 
-if TYPE_CHECKING:
-    from .agent_loop import AgentLoop
+_LOOP_SLOT = "loop"
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,45 +30,47 @@ class PluginDescription:
 
 @dataclass(frozen=True, slots=True)
 class CompositionDescription:
-    """The configured plugins in mount order, independent of live mount state."""
+    """The configured plugins in mount order, independent of live mount state.
+
+    ``model`` and ``loop`` summarize the plugins in those slots; either is None
+    while its slot is empty. ``fixed`` holds what a session mounts before the
+    listed plugins.
+    """
 
     model: str | None
-    loop: str
+    loop: str | None
     plugins: tuple[PluginDescription, ...]
+    fixed: tuple[PluginDescription, ...] = ()
 
     def __str__(self) -> str:
         lines = [
             f"Model: {self.model}",
             f"Loop: {self.loop}",
-            f"Agent composition ({len(self.plugins)} plugins)",
+            f"Composition ({len(self.plugins)} plugins)",
         ]
         for plugin in self.plugins:
-            lines.append(f"  {plugin.name}")
-            if plugin.slot is not None:
-                lines.append(f"    slot: {plugin.slot}")
-            for label, keys in (
-                ("needs", plugin.needs),
-                ("observes", plugin.observes),
-                ("provides", plugin.provides),
-            ):
-                if keys:
-                    lines.append(f"    {label}: {', '.join(key.__name__ for key in keys)}")
+            lines.extend(_described(plugin))
+        if self.fixed:
+            lines.append("Fixed")
+            for plugin in self.fixed:
+                lines.extend(_described(plugin))
         return "\n".join(lines)
 
 
 def compose_plugins(
-    plugins: Iterable[Plugin], *, model: Model | None, loop: AgentLoop
+    plugins: Iterable[Plugin], *, fixed: Iterable[Plugin] = ()
 ) -> CompositionDescription:
     """Describe the supplied recipes in order; a slot may be claimed only once.
 
     Nothing is replaced or removed implicitly: two recipes claiming the same
-    slot raise ``PluginConflict`` naming both.
+    slot raise ``PluginConflict`` naming both. ``fixed`` recipes are described
+    separately and claim no slot.
     """
     descriptions: list[PluginDescription] = []
     claimed: dict[str, str] = {}
+    model: str | None = None
+    loop: str | None = None
     for value in plugins:
-        if isinstance(value, Service) and value.key is Model:
-            raise PluginConflict("Configure the model with Agent(model=...)")
         spec = as_plugin_spec(value)
         if spec.slot is not None:
             previous = claimed.get(spec.slot)
@@ -80,12 +79,32 @@ def compose_plugins(
                     f"Multiple plugins in slot {spec.slot!r}: {previous}, {spec.name}"
                 )
             claimed[spec.slot] = spec.name
-        descriptions.append(
-            PluginDescription(spec.name, spec.slot, spec.needs, spec.provides, spec.observes)
-        )
-    return CompositionDescription(
-        model.info.name if model is not None else None, repr(loop), tuple(descriptions)
-    )
+        if isinstance(value, Service) and value.key is Model:
+            model = value.value.info.name
+        if spec.slot == _LOOP_SLOT:
+            loop = repr(value)
+        descriptions.append(_description(value))
+    always = tuple(_description(value) for value in fixed)
+    return CompositionDescription(model, loop, tuple(descriptions), always)
+
+
+def _description(plugin: Plugin) -> PluginDescription:
+    spec = as_plugin_spec(plugin)
+    return PluginDescription(spec.name, spec.slot, spec.needs, spec.provides, spec.observes)
+
+
+def _described(plugin: PluginDescription) -> list[str]:
+    lines = [f"  {plugin.name}"]
+    if plugin.slot is not None:
+        lines.append(f"    slot: {plugin.slot}")
+    for label, keys in (
+        ("needs", plugin.needs),
+        ("observes", plugin.observes),
+        ("provides", plugin.provides),
+    ):
+        if keys:
+            lines.append(f"    {label}: {', '.join(key.__name__ for key in keys)}")
+    return lines
 
 
 class PluginValidation(StrEnum):
