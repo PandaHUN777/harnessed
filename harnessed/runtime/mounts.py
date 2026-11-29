@@ -1,9 +1,9 @@
-from collections.abc import Generator
+import asyncio
+from collections.abc import Generator, Iterator
 from typing import Any
 
 from harnessed.events.registry import EventRegistry
 from harnessed.kernel import PluginHandle, Scope
-from harnessed.prompts import SectionDelivery
 from harnessed.prompts.delivery import runtime_sections
 from harnessed.tools import ToolRegistry
 
@@ -13,20 +13,12 @@ from .plugin import Plugin, plugin_events
 class PluginMount:
     """A single activation request. Context exit releases the handle it acquired."""
 
-    def __init__(
-        self,
-        scope: Scope,
-        registry: EventRegistry,
-        plugin: Plugin,
-        *,
-        section_delivery: SectionDelivery,
-    ) -> None:
+    def __init__(self, scope: Scope, registry: EventRegistry, plugin: Plugin) -> None:
         if not isinstance(plugin, Plugin):
             raise TypeError("Expected a Plugin instance")
         self._scope = scope
         self._registry = registry
         self._plugin = plugin
-        self._delivery = SectionDelivery(section_delivery)
         self._started = False
         self._owned: PluginHandle | None = None
 
@@ -47,7 +39,7 @@ class PluginMount:
             raise RuntimeError("A mount request can only be opened once")
         self._started = True
         contribution = self._plugin.prompt_contribution()
-        spec = runtime_sections(self._plugin, contribution, self._delivery)
+        spec = runtime_sections(self._plugin, contribution)
         self._registry.register(plugin_events(self._plugin))
         handle = await self._scope.plugin(spec)
         try:
@@ -58,3 +50,42 @@ class PluginMount:
             await handle.aclose()
             raise
         return handle
+
+
+class SessionMounts:
+    """Named mounts that a plugin adds to and removes from the session it runs in.
+
+    Plugins receive this service instead of the Session. The session owns every
+    mount, so closing the session removes those a plugin left behind. A mount
+    behaves like ``session.mount(plugin)``: its tools reach the next model request
+    and its instructions join the system prompt.
+    """
+
+    def __init__(self, scope: Scope, registry: EventRegistry) -> None:
+        self._scope = scope
+        self._registry = registry
+        self._handles: dict[str, PluginHandle] = {}
+        self._changing = asyncio.Lock()
+
+    def __contains__(self, name: object) -> bool:
+        return name in self._handles
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(tuple(self._handles))
+
+    async def mount(self, name: str, plugin: Plugin) -> PluginHandle:
+        """Mount ``plugin`` under an unused name; a failed setup leaves nothing mounted."""
+        async with self._changing:
+            if name in self._handles:
+                raise ValueError(f"A plugin is already mounted as {name!r}")
+            handle = await PluginMount(self._scope, self._registry, plugin)
+            self._handles[name] = handle
+            return handle
+
+    async def unmount(self, name: str) -> None:
+        """Remove the named mount with its tools, hooks, services and instructions."""
+        async with self._changing:
+            handle = self._handles.pop(name, None)
+            if handle is None:
+                raise LookupError(f"No plugin is mounted as {name!r}")
+            await handle.aclose()

@@ -37,7 +37,7 @@ from harnessed.models.model import resolve_request_settings
 from harnessed.output import OutputContract
 from harnessed.output.contracts import OutputTypes, OutputValues
 from harnessed.output.handler import OutputHandler
-from harnessed.prompts import SectionDelivery, SystemPromptStore
+from harnessed.prompts import SystemPromptStore
 from harnessed.sessions import ChildSession, SessionRecovery, SessionState
 from harnessed.sessions.context import PendingObservations, SessionContext
 from harnessed.sessions.log import SessionLog
@@ -56,7 +56,7 @@ from .hooks import (
     SessionClosing,
 )
 from .inbox import InboxItem, InboxWriter, SessionInbox
-from .mounts import PluginMount
+from .mounts import PluginMount, SessionMounts
 from .options import AgentOptions, RunOptions
 from .plugin import Plugin
 from .respond import ModelResponder
@@ -93,6 +93,7 @@ class Session:
         )
         scope.provide(SessionControl, self.control)
         scope.provide(SessionInbox, self.inbox)
+        scope.provide(SessionMounts, SessionMounts(scope, session.registry))
         scope.provide(ToolContexts, BoundToolContexts(session, self.inbox, self.approvals))
         self._streams = TurnStreams(self.control, self.inbox)
         output_values = OutputValues()
@@ -240,11 +241,14 @@ class Session:
         async for event in self.log.subscribe(transient=transient, buffer_size=buffer_size):
             yield event
 
-    def mount(
-        self, plugin: Plugin, *, section_delivery: SectionDelivery = SectionDelivery.CONTEXT
-    ) -> PluginMount:
-        """Mount a capability using async with, or await a manually owned handle."""
-        return PluginMount(self.scope, self.log.registry, plugin, section_delivery=section_delivery)
+    def mount(self, plugin: Plugin) -> PluginMount:
+        """Mount a capability using async with, or await a manually owned handle.
+
+        The plugin behaves like one listed when constructing the agent: its tools
+        reach the next model request and its instructions join the system prompt
+        until it is removed.
+        """
+        return PluginMount(self.scope, self.log.registry, plugin)
 
     @property
     def assets(self) -> AssetStore:

@@ -17,14 +17,6 @@ class PromptFormat(StrEnum):
     MARKDOWN = "markdown"
 
 
-class SectionDelivery(StrEnum):
-    """How runtime mounts handle declared system sections."""
-
-    ERROR = "error"
-    CONTEXT = "context"
-    IGNORE = "ignore"
-
-
 @dataclass(frozen=True, slots=True, eq=False, kw_only=True)
 class Instructions:
     """Prompt content supplied as text, a file, or a session-scoped factory."""

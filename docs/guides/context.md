@@ -75,8 +75,8 @@ agent = Agent(plugins=[observe.with_instructions("Use the latest browser screens
 ```
 
 Pass a `SystemPrompt` to `with_instructions(...)` for multiple sections. Runtime
-mounts apply these settings with their configured section delivery. The authoring
-method `instructions()` supplies the defaults for unmodified recipes.
+mounts apply these settings too. The authoring method `instructions()` supplies
+the defaults for unmodified recipes.
 
 ## Compose content and select a renderer
 
@@ -121,32 +121,34 @@ session-dependent content sources run once per opened session.
 
 `print(agent.prompt)` lists the format, final section order, plugin origins and
 previews. Files and factories show paths or descriptions. Inside a session,
-`await session.prompt.render()` returns the actual fixed text. The system prompt
-is an immutable session snapshot, including while a plugin waits for dependencies
-or is suspended. `session.messages` exposes retained conversation input.
-Request-only contributions are visible in recorded model requests, not in that
-conversation view.
+`await session.prompt.render()` returns the actual text. The instructions of the
+plugins an agent was built with are a session snapshot: they stay unchanged,
+including while such a plugin waits for dependencies or is suspended. Only a
+runtime mount changes the system prompt. `session.messages` exposes retained
+conversation input. Request-only contributions are visible in recorded model
+requests, not in that conversation view.
 
-## Runtime section delivery
+## Instructions of runtime mounts
 
-`async with session.mount(plugin)` installs the tools and delivers their guidance
-as mount-owned context. Use `section_delivery=SectionDelivery.ERROR` to reject
-plugins that declare instructions, or `IGNORE` to omit their guidance.
+`async with session.mount(plugin)` treats the plugin like one listed when building
+the agent. Its tools reach the next model request and its instructions join the
+system prompt, after the agent's own text and in mount order, in the session's
+prompt format. There is no delivery option to choose.
 
-`CONTEXT` evaluates configuration providers and session factories once per mount
-activation and owns their guidance on that mount. The guidance is immediately
-available to subsequent model requests, and
-disappears from active context on unmount or dependency suspension. A restart
-evaluates it again. Setup, provider, file or factory failures roll back the mount's
-registrations and resources. Factory effects belong to the mount too.
+Configuration providers and session factories run once per mount activation, and
+their effects belong to the mount. The text leaves the system prompt on unmount
+or dependency suspension, and a restart evaluates it again. Setup, provider, file
+or factory failures roll back the mount's registrations and resources. Each
+change is recorded as a `SystemMessageEvent` at the start of the next step.
 
-`SectionDelivery.IGNORE` mounts tools without evaluating section providers,
-reading section files or running section factories. Runtime guidance does not
-become a durable named fact and is not restored when reopening a session. Actual
-request records still retain the delivered content for inspection.
+A mount is not restored when reopening a session; the next step then records the
+prompt without it. Mount `plugin.without_instructions()` to add tools without
+evaluating section providers, reading section files or running section factories.
 
-The system text remains stable; new tools still change the tool catalog. This
-alone does not guarantee provider prompt-cache reuse.
+Mounting or removing a plugin changes the system text and usually the tool
+catalog, so a provider rebuilds its prompt cache from the start of the request.
+Mount at a boundary where that cost is acceptable. Guidance that must not touch
+the cached prefix belongs in a [`PrepareRequest` hook](#enrich-one-model-request).
 
 Keep guidance about one tool's parameters, return values and normal use in that
 tool's description. Use sections for rules spanning multiple tools, workflows or

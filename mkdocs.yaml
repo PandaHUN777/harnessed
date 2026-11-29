@@ -42,6 +42,7 @@ nav:
       - Subagents: guides/subagents.md
       - Context: guides/context.md
       - Skills: guides/skills.md
+      - Extensions: guides/extensions.md
       - Output limits and spill: guides/output.md
       - Compaction: guides/compaction.md
       - Sessions and controls: guides/sessions.md

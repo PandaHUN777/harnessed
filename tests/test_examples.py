@@ -51,6 +51,7 @@ _OFFLINE_EXAMPLES = (
     "examples.applications.21_tracing",
     "examples.applications.22_review_approvals",
     "examples.applications.23_journal_commits",
+    "examples.applications.24_extensions",
     "examples.plugin_authoring.01_explicit_composition",
     "examples.plugin_authoring.02_tool_context",
     "examples.plugin_authoring.03_validated_forms",

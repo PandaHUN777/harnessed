@@ -45,8 +45,8 @@ instructions, plugins and session store. Scope isolation is not an operating
 system sandbox: configured backends still determine access to shared resources.
 
 The `Subagents.instructions()` block lists available names and is collected
-with the other plugin instructions. Runtime mounts use `section_delivery=SectionDelivery.CONTEXT`
-to add their instructions to session context. Unknown names and empty
+with the other plugin instructions. A runtime mount adds the block to the system
+prompt until it is removed. Unknown names and empty
 tasks return tool errors without opening children. Python tools keep their normal
 names, so this plugin reserves all six names in the parent's tool registry.
 

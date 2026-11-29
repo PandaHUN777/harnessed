@@ -2,14 +2,12 @@ import asyncio
 
 import pytest
 
-from harnessed import Agent, Plugin, SystemPrompt, tool
-from harnessed.events import PluginValueChangedEvent
-from harnessed.hooks import PrepareRequest, TurnProgress
+from harnessed import Agent, Approvals, Decision, Plugin, SystemPrompt, tool
+from harnessed.events import PluginValueChangedEvent, SystemMessageEvent
 from harnessed.kernel import PluginScope, PluginStatus, needs
-from harnessed.models import ModelRequest
-from harnessed.prompts import Instructions, SectionDelivery
-from harnessed.sessions import SessionContext
-from harnessed.testing import ScriptedModel
+from harnessed.prompts import Instructions, PromptFormat
+from harnessed.runtime.mounts import SessionMounts
+from harnessed.testing import ScriptedModel, call
 from tests._audit import Audit
 
 
@@ -39,24 +37,49 @@ async def test_use_owns_tools_and_guidance_through_normal_and_exceptional_exit(f
         assert all("Runtime guidance." not in message.text for message in session.messages)
 
 
-async def test_context_delivery_is_mount_owned_and_leaves_system_text_fixed():
+async def test_mounted_instructions_join_the_system_prompt_until_unmount():
     model = ScriptedModel(["one", "two"])
     async with Agent(model=model, instructions="Fixed.").session() as session:
         session_audit = Audit(session)
-        handle = await session.mount(Feature(), section_delivery=SectionDelivery.CONTEXT)
+        handle = await session.mount(Feature())
         assert not any(isinstance(e, PluginValueChangedEvent) for e in session_audit.events)
+        assert await session.prompt.render() == "Fixed.\n\nRuntime guidance."
         await session.run("Use the capability")
         first = model.requests[-1]
-        assert first.messages[0].text == "Fixed."
-        assert any("Runtime guidance." in m.text for m in first.messages[1:])
+        assert first.messages[0].text == "Fixed.\n\nRuntime guidance."
+        assert all("Runtime guidance." not in m.text for m in first.messages[1:])
         assert [definition.name for definition in first.tools] == ["inspect"]
         await handle.aclose()
         assert session.state().plugin_values == {}
         await session.run("After unmount")
+        assert model.requests[-1].messages[0].text == "Fixed."
         assert all("Runtime guidance." not in m.text for m in model.requests[-1].messages)
         assert model.requests[-1].tools == ()
         assert await session.prompt.render() == "Fixed."
-        assert any("Runtime guidance." in m.text for m in first.messages)
+        recorded = [e.content for e in session_audit.events if isinstance(e, SystemMessageEvent)]
+        assert recorded == ["Fixed.\n\nRuntime guidance.", "Fixed."]
+
+
+@pytest.mark.parametrize(
+    ("format", "expected"),
+    [
+        (PromptFormat.MARKDOWN, "## Role\n\nFixed.\n\n## Usage\n\nMounted."),
+        (
+            PromptFormat.XML,
+            '<section title="Role">\nFixed.\n</section>\n\n'
+            '<section title="Usage">\nMounted.\n</section>',
+        ),
+    ],
+)
+async def test_mounted_sections_use_the_session_prompt_format(format, expected):
+    class Titled(Plugin):
+        def instructions(self) -> SystemPrompt:
+            return SystemPrompt(Instructions(title="Usage", text="Mounted."))
+
+    role = SystemPrompt(Instructions(title="Role", text="Fixed."), format=format)
+    agent = Agent(model=ScriptedModel([]), instructions=role)
+    async with agent.session() as session, session.mount(Titled()):
+        assert await session.prompt.render() == expected
 
 
 async def test_mount_delivers_replacement_and_accepts_a_recipe_without_instructions():
@@ -69,9 +92,7 @@ async def test_mount_delivers_replacement_and_accepts_a_recipe_without_instructi
             assert "Custom guidance." in messages
             assert "Runtime guidance." not in messages
             assert "inspect" in session.tools
-        async with session.mount(
-            feature.without_instructions(), section_delivery=SectionDelivery.ERROR
-        ):
+        async with session.mount(feature.without_instructions()):
             await session.run("Use the tool again")
             messages = [message.text for message in model.requests[-1].messages]
             assert "Custom guidance." not in messages
@@ -79,7 +100,7 @@ async def test_mount_delivers_replacement_and_accepts_a_recipe_without_instructi
             assert "inspect" in session.tools
 
 
-async def test_context_delivery_suspends_and_restarts_with_the_plugin():
+async def test_mounted_instructions_suspend_and_restart_with_the_plugin():
     class Backend:
         pass
 
@@ -92,7 +113,7 @@ async def test_context_delivery_suspends_and_restarts_with_the_plugin():
 
     model = ScriptedModel(["one", "two", "three"])
     async with Agent(model=model).session() as session:
-        handle = await session.mount(Temporal(), section_delivery=SectionDelivery.CONTEXT)
+        handle = await session.mount(Temporal())
         assert handle.status is PluginStatus.WAITING
         assert calls == [] and session.state().plugin_values == {}
         remove = session.scope.provide(Backend, Backend())
@@ -110,23 +131,24 @@ async def test_context_delivery_suspends_and_restarts_with_the_plugin():
         assert len(calls) == 2
 
 
-async def test_ignore_does_not_execute_providers_or_factories_or_read_files(tmp_path):
+async def test_without_instructions_skips_providers_factories_and_files(tmp_path):
     async def factory(scope: PluginScope) -> str:
-        pytest.fail("Ignored factories must not run")
+        pytest.fail("Omitted factories must not run")
 
-    class Ignored(Feature):
+    class Omitted(Feature):
         def instructions(self) -> SystemPrompt:
-            pytest.fail("Ignored configuration providers must not run")
+            pytest.fail("Omitted configuration providers must not run")
             return SystemPrompt(
                 Instructions.from_factory(factory=factory),
                 Instructions.from_file(path=tmp_path / "missing.txt"),
             )
 
     async with Agent(model=ScriptedModel(["done"])).session() as session:
-        handle = await session.mount(Ignored(), section_delivery=SectionDelivery.IGNORE)
+        handle = await session.mount(Omitted().without_instructions())
         assert handle.status is PluginStatus.ACTIVE
         assert session.state().plugin_values == {}
         await session.run("Tools still mounted")
+        assert "inspect" in session.tools
         assert await session.prompt.render() == ""
 
 
@@ -173,7 +195,7 @@ async def test_delivery_failures_roll_back_tools_context_and_owned_effects(failu
             else ValueError
         )
         with pytest.raises(error):
-            await session.mount(Broken(), section_delivery=SectionDelivery.CONTEXT)
+            await session.mount(Broken())
         assert session.state().plugin_values == {}
         assert "setup cleaned" in effects
         if failure != "setup":
@@ -199,7 +221,7 @@ async def test_factory_runs_once_per_mount_activation_and_cleanup_belongs_to_mou
             return SystemPrompt(Instructions.from_factory(factory=factory))
 
     async with Agent(model=ScriptedModel(["one", "two"])).session() as session:
-        handle = await session.mount(Factory(), section_delivery=SectionDelivery.CONTEXT)
+        handle = await session.mount(Factory())
         await session.run("First")
         await session.run("Second")
         assert len(calls) == 1 and cleaned == []
@@ -207,20 +229,20 @@ async def test_factory_runs_once_per_mount_activation_and_cleanup_belongs_to_mou
         assert cleaned == calls and session.state().plugin_values == {}
 
 
-async def test_duplicate_plugin_names_have_independent_mount_context():
+async def test_duplicate_plugin_names_have_independent_sections():
     class Guidance(Plugin):
         def instructions(self) -> SystemPrompt:
             return SystemPrompt("Runtime guidance.")
 
     model = ScriptedModel(["both", "one", "none"])
     async with Agent(model=model).session() as session:
-        one = await session.mount(Guidance(), section_delivery=SectionDelivery.CONTEXT)
-        two = await session.mount(Guidance(), section_delivery=SectionDelivery.CONTEXT)
+        one = await session.mount(Guidance())
+        two = await session.mount(Guidance())
         await session.run("Both")
-        assert [m.text for m in model.requests[-1].messages].count("Runtime guidance.") == 2
+        assert model.requests[-1].messages[0].text == "Runtime guidance.\n\nRuntime guidance."
         await one.aclose()
         await session.run("One")
-        assert [m.text for m in model.requests[-1].messages].count("Runtime guidance.") == 1
+        assert model.requests[-1].messages[0].text == "Runtime guidance."
         await two.aclose()
         await session.run("None")
         assert all(m.text != "Runtime guidance." for m in model.requests[-1].messages)
@@ -230,7 +252,7 @@ async def test_runtime_guidance_is_not_restored_as_a_durable_fact():
     model = ScriptedModel(["one", "two"])
     agent = Agent(model=model)
     async with agent.session() as session:
-        await session.mount(Feature(), section_delivery=SectionDelivery.CONTEXT)
+        await session.mount(Feature())
         await session.run("Mounted")
     async with agent.session() as restored:
         assert restored.state().plugin_values == {}
@@ -238,21 +260,52 @@ async def test_runtime_guidance_is_not_restored_as_a_durable_fact():
         assert all("Runtime guidance." not in m.text for m in model.requests[-1].messages)
 
 
-async def test_owned_request_hook_is_inactive_during_its_plugin_teardown():
-    observed = []
+async def test_named_mounts_are_owned_by_the_session_and_reject_duplicates():
+    mounted = []
 
-    class InspectTeardown(Feature):
-        context = needs(SessionContext)
+    class Controller(Plugin):
+        mounts = needs(SessionMounts)
 
-        async def teardown(self, scope: PluginScope) -> None:
-            request = ModelRequest(())
-            result = await scope.dispatch(
-                PrepareRequest(self.context, request, TurnProgress("turn", 1, 1)),
-                default=lambda: request,
-            )
-            observed.append(result.messages)
+        @tool
+        async def extend(self) -> str:
+            handle = await self.mounts.mount("feature", Feature())
+            mounted.append(handle)
+            with pytest.raises(ValueError, match="already mounted as 'feature'"):
+                await self.mounts.mount("feature", Feature())
+            return "Extended."
 
-    async with Agent(model=ScriptedModel([])).session() as session:
-        handle = await session.mount(InspectTeardown(), section_delivery=SectionDelivery.CONTEXT)
-        await handle.aclose()
-        assert observed == [()]
+        @tool
+        async def shrink(self) -> str:
+            await self.mounts.unmount("feature")
+            with pytest.raises(LookupError, match="No plugin is mounted as 'feature'"):
+                await self.mounts.unmount("feature")
+            return "Shrunk."
+
+    model = ScriptedModel(
+        [
+            call("extend"),
+            "extended",
+            call("shrink"),
+            "shrunk",
+            call("extend"),
+            "left mounted",
+        ]
+    )
+    agent = Agent(model=model, plugins=[Controller()], approvals=Approvals(default=Decision.ALLOW))
+    async with agent.session() as session:
+        await session.run("Extend yourself")
+        mounts = session.scope[SessionMounts]
+        assert list(mounts) == ["feature"] and "feature" in mounts
+        # The step after the mount sees the new tool and its instructions.
+        assert [definition.name for definition in model.requests[1].tools] == [
+            "extend",
+            "shrink",
+            "inspect",
+        ]
+        assert model.requests[1].messages[0].text == "Runtime guidance."
+        await session.run("Shrink again")
+        assert "feature" not in mounts and "inspect" not in session.tools
+        assert all(m.text != "Runtime guidance." for m in model.requests[-1].messages)
+        await session.run("Extend and leave it mounted")
+        assert mounted[1].status is PluginStatus.ACTIVE
+    assert [handle.status for handle in mounted] == [PluginStatus.DISPOSED] * 2

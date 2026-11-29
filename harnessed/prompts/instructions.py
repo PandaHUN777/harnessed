@@ -26,4 +26,4 @@ class PromptRenderer(Plugin, needs=(SystemPromptStore,)):
     async def setup(self, scope: PluginScope) -> None:
         composition = self.composition or PromptComposition(self.values)
         rendered = await composition.render(scope)
-        scope[SystemPromptStore].fixed(rendered, owner=scope)
+        scope[SystemPromptStore].fixed(rendered, format=composition.format, owner=scope)

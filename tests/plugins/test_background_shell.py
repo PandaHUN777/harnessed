@@ -288,7 +288,7 @@ async def test_background_process_tree_cleanup_and_retry(tmp_path, end):
     async with app.session() as session:
         await session.pause()
         if end == "unmount":
-            handle = await session.mount(BackgroundShell(tmp_path), section_delivery="ignore")
+            handle = await session.mount(BackgroundShell(tmp_path))
         command_id = await start(session, parent)
         heartbeat = tmp_path / "heartbeat"
         await eventually(lambda: heartbeat.exists() and heartbeat.stat().st_size > 0)
