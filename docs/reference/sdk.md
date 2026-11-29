@@ -390,7 +390,8 @@ content sources once per activation and adds the text to the system prompt, afte
 the agent's own text, in mount order and in the session's prompt format. The text
 is removed on suspension or unmount, and failures roll back the mount. A plugin
 mounted through `without_instructions()` never calls providers, factories or reads
-files. Each change of the system prompt is recorded as a `SystemMessageEvent`.
+files. A change in effective system text is recorded as a `SystemMessageEvent`
+when the next step starts.
 See the [context guide](../guides/context.md#instructions-of-runtime-mounts).
 
 Use `await session.mount(plugin)` for a manually managed handle, and close it with

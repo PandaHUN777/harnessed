@@ -352,7 +352,7 @@ async with agent.session(state=SessionRecovery.from_json(old_checkpoint_json)) a
     await session.wait_until_idle()
 ```
 
-Sessions already stored by 0.29.0 need no migration. Open them with
+Sessions already stored by 0.29.x need no migration. Open them with
 `agent.session(id=conversation_id, store=store)` and the SDK will decode the
 snapshot and journal.
 
@@ -366,8 +366,8 @@ guarded by the revision you read. Reopen by ID with `store=`.
 If you stored a split `SessionExecution` document in 0.28.0, use that version
 to load it and its matching `SessionState`. Export the full checkpoint with
 `SessionCheckpoint.from_parts(state, execution).to_json()` and pass that JSON
-to the 0.29.1 recovery reader. The split execution document and the current
-complete recovery document both use the number **6** for distinct formats.
+to the current `SessionRecovery` reader. The split execution document and the
+current recovery document both use the number **6** for distinct formats.
 Application event data retains its original payload and is validated by the
 registered event class when the agent reopens the session.
 

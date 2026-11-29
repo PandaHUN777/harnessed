@@ -32,7 +32,6 @@ from harnessed.runtime.session import Session
 from harnessed.sessions import SessionRecovery, SessionState, SessionStore
 from harnessed.sessions.result import RunResult
 from harnessed.skills import SkillCatalog, SkillRegistry, skill_prompt
-from harnessed.skills.tools import SkillTools
 
 # A covariant sequence lets lists of concrete plugin types be nested.
 type _PluginEntry = Plugin | Sequence[_PluginEntry]
@@ -159,7 +158,7 @@ class Agent:
                 outputs.register(output)
             scope.provide(OutputTypes, outputs)
             scope.provide(ToolOutputLimit, ToolOutputLimit(self.context.max_tool_output_chars))
-            skills = SkillRegistry(scope, tools=SkillTools(), configured=self._skills)
+            skills = SkillRegistry(configured=self._skills)
             scope.provide(SkillRegistry, skills)
             scope.provide(SkillCatalog, skills)
             if self.model is not None:
