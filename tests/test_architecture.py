@@ -173,6 +173,7 @@ def test_validation_is_explicit_and_otel_is_optional_and_isolated():
         "harnessed.hooks",
         "harnessed.models",
         "harnessed.plugins",
+        "harnessed.experimental",
         "harnessed.context",
         "harnessed.approvals",
         "harnessed.output",

@@ -32,6 +32,7 @@ from harnessed.models import ModelRequest, StopReason, UserMessage
 from harnessed.events import TextDeltaEvent
 from harnessed.events.stream import TurnResultEvent
 from harnessed.plugins import Skill, Skills
+from harnessed.experimental import Extensions
 from harnessed.integrations.sandbox.bundle import worker_source
 from harnessed.prompts import Instructions, PromptFormat, SystemPromptStore
 from harnessed.runtime.composition import CompositionDescription

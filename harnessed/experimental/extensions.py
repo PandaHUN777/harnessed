@@ -1,3 +1,4 @@
+import ast
 import hashlib
 import logging
 import re
@@ -27,6 +28,7 @@ logger = logging.getLogger(__name__)
 _NAME_PATTERN = r"^[a-z][a-z0-9_]{0,63}$"
 _MODULE_PREFIX = "harnessed_extensions"
 _MAX_FAILURE_CHARS = 4000
+_MAX_DESCRIPTION_CHARS = 200
 # Every import gets a module name of its own, so sessions never share extension modules.
 _LOADS = count(1)
 
@@ -55,11 +57,16 @@ class ExtensionRecord(BaseModel):
 
 @dataclass(frozen=True, slots=True)
 class ExtensionStatus:
-    """An extension file or loaded extension; ``version`` is the loaded content hash."""
+    """An extension file or loaded extension.
+
+    ``version`` is the loaded content hash. ``description`` is the first line of
+    the file's module docstring, so a session can choose among files it did not write.
+    """
 
     name: str
     loaded: bool
     version: str | None = None
+    description: str | None = None
 
 
 class ExtensionsConfig(PluginConfig):
@@ -108,7 +115,11 @@ class Extensions(Plugin[ExtensionsConfig], slot="extensions"):
                     "SystemPrompt its instructions() method returns is added to your "
                     "instructions. Loading a name again replaces the loaded version; a file "
                     "that fails to import leaves the loaded version in place. Call "
-                    "unload_extension to remove an extension you no longer need.\n\n"
+                    "unload_extension to remove an extension you no longer need. Start "
+                    "the file with a one-line docstring that says what it gives you. "
+                    "Files left by earlier sessions stay in the directory and are not "
+                    "loaded; list_extensions shows every file with that line.\n\n"
+                    '"""Count the words in a text."""\n\n'
                     "from harnessed import Plugin, tool\n\n\n"
                     "class WordCount(Plugin):\n"
                     "    @tool(readonly=True)\n"
@@ -160,13 +171,15 @@ class Extensions(Plugin[ExtensionsConfig], slot="extensions"):
 
     @tool(action=ExtensionAction.LIST, readonly=True)
     async def list_extensions(self) -> Sequence[ExtensionStatus]:
-        """List the extension files and which of them are loaded, with the loaded version."""
+        """List the extension files with their description and which of them are loaded."""
         files = await run_sync(partial(_extension_files, self.config.directory))
         versions = {record.name: record.version for record in self.manifest.get()}
         statuses: list[ExtensionStatus] = []
         for name in sorted({*files, *self.modules}):
             loaded = name in self.modules
-            statuses.append(ExtensionStatus(name, loaded, versions.get(name) if loaded else None))
+            version = versions.get(name) if loaded else None
+            status = ExtensionStatus(name, loaded, version, description=files.get(name))
+            statuses.append(status)
         return statuses
 
     async def _load(self, name: str) -> str:
@@ -228,8 +241,28 @@ def _without(records: list[ExtensionRecord], name: str) -> list[ExtensionRecord]
     return [record for record in records if record.name != name]
 
 
-def _extension_files(directory: Path) -> list[str]:
-    return [path.stem for path in directory.glob("*.py") if re.fullmatch(_NAME_PATTERN, path.stem)]
+def _extension_files(directory: Path) -> dict[str, str | None]:
+    """Map each extension file's name to its description."""
+    return {
+        path.stem: _description(path)
+        for path in directory.glob("*.py")
+        if re.fullmatch(_NAME_PATTERN, path.stem)
+    }
+
+
+def _description(path: Path) -> str | None:
+    """The first line of the module docstring, read without running the file."""
+    try:
+        docstring = ast.get_docstring(ast.parse(path.read_text(encoding="utf-8")))
+    except (OSError, SyntaxError, ValueError):
+        # An unreadable or broken file is still listed; loading it reports the cause.
+        return None
+    if docstring is None:
+        return None
+    first = docstring.strip().partition("\n")[0]
+    if first == "":
+        return None
+    return first[:_MAX_DESCRIPTION_CHARS]
 
 
 def _read_source(path: Path) -> _Source:

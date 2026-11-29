@@ -3,7 +3,9 @@
 This page describes the implemented application API. Detailed behavior and complete
 examples live in the topic guides. Optional features are imported from
 `harnessed.plugins`; model contracts and message types come from `harnessed.models`,
-and SDK errors from `harnessed.errors`.
+and SDK errors from `harnessed.errors`. `harnessed.experimental` holds features
+outside the [compatibility policy](../releases.md#compatibility-policy), currently
+[`Extensions`](../guides/extensions.md).
 
 ## Tracing
 

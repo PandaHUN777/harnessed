@@ -45,6 +45,11 @@ The engine includes `runtime`, `context`, `children`, `approvals`, `output`,
 Only `models/pydantic_ai/` imports PydanticAI; only `plugins/skills.py` imports
 YAML. Internal modules import their owning layer, not the root facade.
 
+`harnessed.experimental` holds features outside the compatibility policy in
+`docs/releases.md`, currently `Extensions`. It imports the engine and lower
+layers only, and no other SDK module imports it. Do not re-export its names from
+`harnessed.plugins` or the root; moving a feature out is a deliberate API change.
+
 Follow `docs/reference/sdk.md`, the topic guides and the executable `smelt.yaml`
 policy. Its rationale lives in `docs/contributing/smelt.md`.
 Future scope belongs in `docs/contributing/roadmap.md`; those proposals are not

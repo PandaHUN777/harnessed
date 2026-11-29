@@ -5,11 +5,17 @@ replace it with a better version and remove it again. Each extension is one
 Python file in a directory you choose. The model writes the file with its normal
 file tools and controls it with three tools that never change.
 
+`Extensions` is experimental. It is imported from `harnessed.experimental`, and
+its API, tools and stored session value may change or be removed in any release;
+see the [compatibility policy](../releases.md#compatibility-policy). Nothing in
+a session changes unless you add the plugin.
+
 ```python
 from pathlib import Path
 
 from harnessed import Agent
-from harnessed.plugins import Extensions, Filesystem, LocalWorkspace
+from harnessed.experimental import Extensions
+from harnessed.plugins import Filesystem, LocalWorkspace
 
 root = Path.cwd()
 agent = Agent(
@@ -32,7 +38,7 @@ that tells the model the directory, the rules below and a minimal example.
 | --- | --- |
 | `load_extension(name)` | Import `<name>.py`, mount its plugin and report the tools it added. Loading a loaded name replaces that version. |
 | `unload_extension(name)` | Remove the extension with its tools, hooks, services and instructions. |
-| `list_extensions()` | List the extension files and which are loaded, with the loaded content version. |
+| `list_extensions()` | List the extension files with their description and which are loaded, with the loaded content version. |
 
 A name is the file name without `.py`: lowercase letters, digits and underscores,
 starting with a letter. A name cannot address a file outside the directory.
@@ -42,6 +48,8 @@ starting with a letter. A name cannot address a file outside the directory.
 An extension file is an ordinary plugin and uses the same public API as yours:
 
 ```python
+"""Count the words in a text."""
+
 from harnessed import Plugin, SystemPrompt, tool
 
 
@@ -89,6 +97,15 @@ The session remembers its loaded extensions in the session value
 extension that no longer loads is dropped with a logged warning, and the session
 opens without it. Child sessions start without extensions.
 
+## Files from earlier sessions
+
+A new session starts with nothing loaded, but the files earlier sessions wrote
+stay in the directory. `list_extensions` returns each file with the first line of
+its module docstring as `description`, so the model can choose what to load
+without opening every file. The description is read from the file's text; listing
+never runs extension code. A file without a docstring, or one that does not
+parse, is listed with no description.
+
 ## Prompt caches
 
 Loading, replacing and unloading each change the tool catalog and the system
@@ -105,12 +122,12 @@ is not sandboxed: the [sandbox integrations](sandboxes.md) isolate shell and fil
 tools, not plugin code. A blocking call inside an extension blocks the event loop.
 Enable `Extensions` only where you would let the model run arbitrary code.
 
-`ExtensionAction` provides stable approval keys. Asking before each load lets a
+`ExtensionAction` provides the approval keys. Asking before each load lets a
 person read the file first:
 
 ```python
 from harnessed import Agent, Approvals, Decision
-from harnessed.plugins import ExtensionAction, Extensions
+from harnessed.experimental import ExtensionAction, Extensions
 
 agent = Agent(
     model="deepseek:deepseek-chat",

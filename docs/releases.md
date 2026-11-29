@@ -264,6 +264,9 @@ contract alone does not keep a turn running. Persistence versions remain state
   notes identify these changes and any required upgrade steps.
 - Patch releases within a minor line are intended for compatible fixes. Pin the
   exact package version for reproducible deployments and persisted workflows.
+- Names imported from `harnessed.experimental` are outside this policy. They and
+  the session values they store may change or be removed in any release, including
+  a patch release. The changelog records each such change.
 - Current conversation state uses format **4**, full recovery documents use
   format **6**, snapshots and journal entries use format **1**, and standalone
   audit-event envelopes use version **9**. The recovery reader also accepts full
