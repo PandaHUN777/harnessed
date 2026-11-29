@@ -356,9 +356,9 @@ are values shared by every session and not plugins rebuilt per session. It has t
 
 A slot holds one plugin; a second raises `PluginConflict`. A harness resolves no
 model names: pass `Model` instances, including `Compaction(llm=model)`. The session
-log, tool registry, system prompt store and token counter are not plugins in the
-list. They are the vocabulary plugins build on; `describe().fixed` names them, and
-`Service(TokenCounter, value)` replaces the token counter.
+log, tool registry, system prompt store, token counter and skill tools are not
+plugins in the list. They are the vocabulary plugins build on; `describe().fixed`
+names them, and `Service(TokenCounter, value)` replaces the token counter.
 
 `Agent` imports public names only, so an application can write its own shorthand
 over `Harness`.
@@ -419,7 +419,8 @@ content sources once per activation and adds the text to the system prompt, afte
 the agent's own text, in mount order and in the session's prompt format. The text
 is removed on suspension or unmount, and failures roll back the mount. A plugin
 mounted through `without_instructions()` never calls providers, factories or reads
-files. Each change of the system prompt is recorded as a `SystemMessageEvent`.
+files. A change in effective system text is recorded as a `SystemMessageEvent`
+when the next step starts.
 See the [context guide](../guides/context.md#instructions-of-runtime-mounts).
 
 Use `await session.mount(plugin)` for a manually managed handle, and close it with
@@ -613,6 +614,7 @@ Each name has one import home:
 | Plugin.without_instructions() | Return a recipe that contributes no prompt block |
 | Plugin.skills() | Synchronous provider of `SkillSource` values, derived from configuration. Folder paths must be absolute |
 | Plugin.without_skills(*names) | Return a recipe without the named skills, or without any |
+| Plugin.mcp_servers() | Synchronous provider of MCP recipes. Each activation owns its connections and remote tools. See the [MCP guide](../guides/mcp.md#bring-servers-with-a-plugin) |
 | Plugin.setup(scope: PluginScope) / teardown(scope: PluginScope) | Async activation lifecycle; dependencies bind first and cleanup remains framework-owned |
 | Plugin.scope | The activation's PluginScope for tools and hooks; raises on a recipe or finished activation |
 | PluginScope | Concrete resource/registration view; enter, effect, provide, on, dispatch, register, lookup and owner_name |

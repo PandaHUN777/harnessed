@@ -10,14 +10,15 @@ A composable Python agent SDK in which everything is a plugin.
 
 Inspired by [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness),
 the agent itself is a small loop around a model. Every capability is a
-plugin you list explicitly: files, shell, skills, MCP servers, subagents, output
-spill and your own tools. The built-in plugins use the same public API as yours,
-so you can read, replace or leave out any of them. A plugin keeps its tools,
+plugin you list explicitly: files, shell, skill sources, MCP servers, subagents,
+output spill and your own tools. The built-in plugins use the same public API as
+yours, so you can read, replace or leave out any of them. A plugin keeps its tools,
 instructions and event hooks together and reaches other plugins through typed
 services, on a dependency-injection kernel inspired by
 [Cordis](https://github.com/cordiverse/cordis). Harnessed owns every plugin's
-lifetime and mounts no plugin you cannot see: the model, the loop, approvals and
-the context policy are plugins too, and `agent.describe()` lists all of them.
+lifetime. The model, the loop, approvals and the context policy are plugins too,
+and `agent.describe()` lists everything a session mounts. When a session has
+skills, it offers tools to load them and read their resources.
 
 Python **3.12-3.14**, Pydantic v2. Optional provider integrations use PydanticAI's
 Direct API.
@@ -272,8 +273,8 @@ Read the [documentation on GitHub](https://github.com/mathisarends/harnessed/blo
 
 The [SDK reference](https://github.com/mathisarends/harnessed/blob/main/docs/reference/sdk.md)
 covers the public API; [executable examples](https://github.com/mathisarends/harnessed/blob/main/docs/guides/examples.md)
-show complete offline compositions. The standalone `harnessed.kernel` uses only
-the standard library.
+show complete offline compositions. Importing `harnessed.kernel` initializes
+the SDK and loads Pydantic.
 
 Harnessed 0.x is alpha software. Read the
 [compatibility policy](https://github.com/mathisarends/harnessed/blob/main/docs/releases.md)

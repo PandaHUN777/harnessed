@@ -6,7 +6,18 @@ from contextlib import AbstractAsyncContextManager
 from copy import copy
 from dataclasses import replace
 from types import get_original_bases
-from typing import Any, ClassVar, Self, TypeVar, cast, get_args, get_origin, overload
+from typing import (
+    Any,
+    ClassVar,
+    Protocol,
+    Self,
+    TypeVar,
+    cast,
+    get_args,
+    get_origin,
+    overload,
+    runtime_checkable,
+)
 
 from pydantic import BaseModel, ConfigDict
 
@@ -33,6 +44,13 @@ from harnessed.tools import (
     activation_tool,
 )
 from harnessed.tools.references import declared_arguments, tool_reference
+
+
+@runtime_checkable
+class MCPServerContribution(Protocol):
+    async def register_mcp_tools(self, scope: PluginScope, registry: ToolRegistry) -> None:
+        """Connect one server and register its tools and cleanup with this activation."""
+        ...
 
 
 class PluginConfig(BaseModel):
@@ -102,13 +120,14 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
         if "Config" in vars(cls):
             raise TypeError("Config aliases were removed; declare Plugin[YourConfig] instead")
         cls._configuration_type = cls._configuration_schema()
-        for provider in ("instructions", "skills"):
+        providers = ("instructions", "skills", "mcp_servers")
+        for provider in providers:
             if provider in vars(cls) and not _synchronous(vars(cls)[provider]):
                 raise TypeError(f"{provider}() must be a synchronous content provider")
         for name, member in tuple(vars(cls).items()):
             if callable(member) and isinstance(getattr(member, "_harnessed_tool", None), ToolSpec):
-                if name in ("instructions", "skills"):
-                    raise TypeError(f"{name}() is reserved for prompt content, not a tool")
+                if name in providers:
+                    raise TypeError(f"{name}() is reserved for plugin contributions")
                 setattr(cls, name, activation_tool(member))
 
     def __setattr__(self, name: str, value: Any) -> None:
@@ -221,6 +240,10 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
             return None
         name = as_plugin_spec(self).name
         return SkillContribution(self, name, tuple(self.skills()), self._excluded_skills)
+
+    def mcp_servers(self) -> Sequence[MCPServerContribution]:
+        """Declare MCP server recipes from configuration. Each activation owns its connections."""
+        return ()
 
     async def setup(self, scope: PluginScope) -> None:
         """Acquire resources and publish services for this activation.
@@ -335,7 +358,10 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
                     f"{type(self).__name__}.{name}() must be async and accept "
                     "one scope: PluginScope parameter"
                 )
-        return super()._as_plugin_spec()
+        spec = super()._as_plugin_spec()
+        if type(self).mcp_servers is not Plugin.mcp_servers and ToolRegistry not in spec.needs:
+            return replace(spec, needs=(*spec.needs, ToolRegistry))
+        return spec
 
     async def _setup(self, scope: Scope) -> None:
         await self.setup(scope.plugin_scope)
@@ -348,6 +374,10 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
         # Isolated test mounts have no prompt and therefore no skills.
         if registry is not None and type(self).skills is not Plugin.skills:
             await registry.activate(recipe, owner=scope)
+        for server in self.mcp_servers():
+            if not isinstance(server, MCPServerContribution):
+                raise TypeError("mcp_servers() must return MCP server recipes")
+            await server.register_mcp_tools(scope.plugin_scope, scope[ToolRegistry])
 
     async def _teardown(self, scope: Scope) -> None:
         await self.teardown(scope.plugin_scope)

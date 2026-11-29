@@ -143,7 +143,8 @@ question and the turn ends, so the user answers in the next run.
   presets, legacy facade aliases or native provider clients to restore.
 - `Agent` adds no capability to `Harness`: each argument places one plugin, and
   `agent.describe()` lists all of them. The session log, tool registry, system
-  prompt store and token counter are the fixed vocabulary and are not listed.
+  prompt store, token counter and skill tools are the fixed vocabulary and are
+  not listed.
 - SDK failures, including `ToolNameConflict` and `ContextBudgetExceeded`, derive
   from `HarnessedError` and are importable from `harnessed.errors`.
 - Provider context windows come from native profile metadata or explicit

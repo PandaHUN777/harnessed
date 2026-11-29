@@ -120,11 +120,11 @@ within the selected directory; absolute paths, traversal and escaping symlinks
 are rejected. Scripts remain resource files; executing them requires a separately
 configured tool such as Shell and its approval policy.
 
-A session has both tools while at least one plugin contributes a skill. They are
-read-only and declare `output_limit=None`, so complete instructions are preserved
-even with output truncation or Spill configured. Select them in rules and policies
-with `SkillTools.load_skill` and `SkillTools.read_skill_file` from
-`harnessed.skills.tools`.
+Both tools are registered at session startup and appear in model requests while
+the live catalog contains skills. Runtime mounts add and remove entries that the
+tools resolve on each call. The tools are read-only with `output_limit=None`.
+Use `SkillTools.load_skill` and `SkillTools.read_skill_file` from
+`harnessed.skills.tools` in policies, including before the first skill is mounted.
 
 ## Inspect and retain
 

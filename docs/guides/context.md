@@ -138,18 +138,18 @@ prompt format. There is no delivery option to choose.
 Configuration providers and session factories run once per mount activation, and
 their effects belong to the mount. The text leaves the system prompt on unmount
 or dependency suspension, and a restart evaluates it again. Setup, provider, file
-or factory failures roll back the mount's registrations and resources. Each
-change is recorded as a `SystemMessageEvent` at the start of the next step.
+or factory failures roll back the mount's registrations and resources. At the
+start of each step, the runtime records a `SystemMessageEvent` if the effective
+system text has changed since it was last recorded.
 
 A mount is not restored when reopening a session; the next step then records the
 prompt without it. Mount `plugin.without_instructions()` to add tools without
 evaluating section providers, reading section files or running section factories.
 Skills have their own section and [`without_skills()`](skills.md#skills-a-plugin-brings).
 
-Mounting or removing a plugin changes the system text and usually the tool
-catalog, so a provider rebuilds its prompt cache from the start of the request.
-Mount at a boundary where that cost is acceptable. Guidance that must not touch
-the cached prefix belongs in a [`PrepareRequest` hook](#enrich-one-model-request).
+Mounts can change the system text and tool catalog. How much of the next request
+can reuse the cached prefix depends on the provider. Use a
+[`PrepareRequest` hook](#enrich-one-model-request) for request-only guidance.
 
 Keep guidance about one tool's parameters, return values and normal use in that
 tool's description. Use sections for rules spanning multiple tools, workflows or

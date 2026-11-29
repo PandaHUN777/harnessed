@@ -115,8 +115,9 @@ def test_core_slots_reject_a_second_plugin():
 def test_the_description_lists_the_fixed_services_and_their_replacement():
     counter = ApproximateTokenCounter()
     described = Harness(_scripted(), AgentLoop(), Service(TokenCounter, counter)).describe()
-    (fixed,) = described.fixed
-    assert fixed.provides == (ToolRegistry, SystemPromptStore, TokenCounter)
+    services, skill_tools = described.fixed
+    assert services.provides == (ToolRegistry, SystemPromptStore, TokenCounter)
+    assert skill_tools.name == "SkillTools"
     assert described.plugins[-1].provides == (TokenCounter,)
     assert "Fixed\n  RuntimeServices" in str(described)
 

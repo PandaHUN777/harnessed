@@ -108,12 +108,10 @@ parse, is listed with no description.
 
 ## Prompt caches
 
-Loading, replacing and unloading each change the tool catalog and the system
-prompt. Providers render both at the start of a request, so every such change
-rebuilds the prompt cache for the whole conversation once. A model that iterates
-on an extension in a long session pays that on each attempt. Trying a candidate
-in a [subagent](subagents.md) keeps the parent conversation's cached prefix intact
-until the parent loads the finished version.
+Loading, replacing or unloading an extension can change the tool catalog and
+system prompt. How much of the next request can reuse the cached prefix depends
+on the provider. A [subagent](subagents.md) can try candidates in its own
+session before the parent loads the finished version.
 
 ## Trust and approvals
 
@@ -122,8 +120,10 @@ is not sandboxed: the [sandbox integrations](sandboxes.md) isolate shell and fil
 tools, not plugin code. A blocking call inside an extension blocks the event loop.
 Enable `Extensions` only where you would let the model run arbitrary code.
 
-`ExtensionAction` provides the approval keys. Asking before each load lets a
-person read the file first:
+`ExtensionAction` provides approval keys for the tools. Asking on
+`ExtensionAction.LOAD` gates calls to `load_extension`. Reopening a session
+restores remembered extensions directly from the current files without a new
+approval, even if their contents have changed.
 
 ```python
 from harnessed import Agent, Approvals, Decision
