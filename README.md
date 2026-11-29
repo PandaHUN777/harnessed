@@ -232,6 +232,8 @@ for restoration, cancellation and approvals.
 
 ## Explore the SDK
 
+Read the [documentation on GitHub](https://github.com/mathisarends/harnessed/blob/main/docs/index.md).
+
 | Task | Guide |
 | --- | --- |
 | Configure providers and generation settings | [Models](https://github.com/mathisarends/harnessed/blob/main/docs/guides/models.md) |
@@ -239,7 +241,10 @@ for restoration, cancellation and approvals.
 | Define tools, deadlines and policies | [Tools](https://github.com/mathisarends/harnessed/blob/main/docs/guides/tools.md) |
 | Validate typed answers | [Structured output](https://github.com/mathisarends/harnessed/blob/main/docs/guides/structured-output.md) |
 | Test without credentials | [Testing](https://github.com/mathisarends/harnessed/blob/main/docs/guides/testing.md) |
-| Connect MCP, subagents, sandboxes or tracing | [Documentation index](https://github.com/mathisarends/harnessed/blob/main/docs/index.md) |
+| Connect MCP servers | [MCP](https://github.com/mathisarends/harnessed/blob/main/docs/guides/mcp.md) |
+| Delegate tasks | [Subagents](https://github.com/mathisarends/harnessed/blob/main/docs/guides/subagents.md) |
+| Isolate tool execution | [Sandboxes](https://github.com/mathisarends/harnessed/blob/main/docs/guides/sandboxes.md) |
+| Trace agent runs | [Tracing](https://github.com/mathisarends/harnessed/blob/main/docs/guides/tracing.md) |
 
 The [SDK reference](https://github.com/mathisarends/harnessed/blob/main/docs/reference/sdk.md)
 covers the public API; [executable examples](https://github.com/mathisarends/harnessed/blob/main/docs/guides/examples.md)

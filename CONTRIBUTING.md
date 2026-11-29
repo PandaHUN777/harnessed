@@ -9,7 +9,6 @@ uv sync --locked --all-extras
 uv run prek install
 uv run prek run --all-files
 uv run pytest
-uv run mkdocs build --strict
 ```
 
 ## Design boundaries

@@ -69,9 +69,9 @@ requirements = {
     for requirement in installed.requires or ()
 }
 assert not requirements & {
-    'mkdocs', 'prek', 'pytest', 'pytest-asyncio', 'ruff', 'smelt-cli', 'twine', 'ty',
+    'prek', 'pytest', 'pytest-asyncio', 'ruff', 'smelt-cli', 'twine', 'ty',
 }
-assert not any(str(file).startswith(('docs/', 'build/', 'site/')) for file in installed.files or ())
+assert not any(str(file).startswith(('docs/', 'build/')) for file in installed.files or ())
 package_files = {str(file) for file in installed.files or ()}
 assert not package_files & {'harnessed/services.py', 'harnessed/sessions.py'}
 assert not any(file.startswith('harnessed/core/') for file in package_files)
@@ -244,7 +244,7 @@ async def main():
         result = await session.run('Load notes')
         assert 'Keep notes concise.' in result.tool_calls[0][1].text
     assert not any(name.startswith('pydantic_ai') for name in sys.modules)
-    assert not any(name in sys.modules for name in ('mkdocs', 'markdown', 'yaml'))
+    assert 'yaml' not in sys.modules
 
 asyncio.run(main())
 print('Installed harnessed wheel, metadata, public API, and SDK smoke checks verified.')
