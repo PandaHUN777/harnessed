@@ -112,7 +112,7 @@ raises or disconnects; neither event means that the session has no queued work.
 | `ModelUsageRecordedEvent` | `model.usage.recorded` | Yes | No | Usage and purpose; response usage has a model `request_id` |
 | `ModelCacheMetricsEvent` | `model.cache.metrics` | Yes | No | Recorded usage and derived cache hit rate |
 | `ObservationsIncludedEvent` | `observations.included` | Yes | No | Observation sources and forms present in `request_id` |
-| `SystemMessageEvent` | `system.message` | Yes | No | Effective fixed system content |
+| `SystemMessageEvent` | `system.message` | Yes | No | Effective system text at step start, including active runtime mounts |
 | `UserMessageEvent` | `user.message` | Yes | No | Accepted user `message` |
 | `MessageAppendedEvent` | `message.appended` | Yes | No | Scope `message` with its lifetime and optional `turn_id` |
 | `PluginValueChangedEvent` | `plugin.value.changed` | Yes | No | A plugin committed the JSON `value` of its `SessionValue` under `key` |

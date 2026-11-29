@@ -5,7 +5,7 @@ change in minor releases before 1.0. See the
 [release notes and compatibility policy](docs/releases.md).
 Version-specific breaking changes and upgrade instructions are recorded below.
 
-## Unreleased
+## 0.30.0 (Unreleased)
 
 ### Added
 
@@ -33,12 +33,12 @@ Version-specific breaking changes and upgrade instructions are recorded below.
 ### Changed
 
 - Importing `harnessed.kernel` now initializes the SDK and loads Pydantic.
-  The SDK root exposes the same public names through direct imports.
+  The SDK root resolves its exports during import.
 - **Breaking:** a plugin mounted with `session.mount(plugin)` now adds its
   instructions to the system prompt, like a plugin listed when building the
   agent, and removes them when it is unmounted. Previously they were appended to
-  each model request as a user message. Each change is recorded as a
-  `SystemMessageEvent`, and a provider rebuilds its prompt cache after it.
+  each model request as a user message. A change in effective system text is
+  recorded as a `SystemMessageEvent` when the next step starts.
 - **Breaking:** `SectionDelivery` and the `section_delivery=` argument of
   `session.mount()` have been removed.
 - **Breaking:** `Skill` moved to `harnessed`, and `SkillCatalog`, `SkillEntry`,
@@ -1592,7 +1592,7 @@ for plugin in resolved.description.plugins:
 
 Run the renamed offline example with
 `uv run python -m examples.36_plugin_packs`.
-See [plugin packs](docs/guides/plugins.md#publish-library-defaults-with-pluginpack).
+See [plugin packs in 0.13.0](https://github.com/mathisarends/harnessed/blob/v0.13.0/docs/guides/plugins.md#publish-library-defaults-with-pluginpack).
 
 ## 0.12.0 (2026-11-04)
 
@@ -1660,7 +1660,7 @@ audit envelopes remain version **3**. No storage migration is required.
    cancels and drains its children. A restored parent marks unfinished children
    interrupted instead of replaying their tools.
 
-See [context](docs/guides/context.md#add-context-without-running-the-agent),
+See [additive context in 0.12.0](https://github.com/mathisarends/harnessed/blob/v0.12.0/docs/guides/context.md#add-context-without-running-the-agent),
 [subagents](docs/guides/subagents.md) and the
 [subagent guide](docs/guides/subagents.md).
 Run `uv run python -m examples.41_subagents` and
@@ -1761,7 +1761,7 @@ format **2**.
    and selected recipes' instruction contributions remain intact.
 
 See [sessions](docs/guides/sessions.md), [tracing](docs/guides/tracing.md) and
-[kit resolution](docs/guides/plugins.md#resolve-a-pack-into-flat-recipes).
+[kit resolution in 0.11.0](https://github.com/mathisarends/harnessed/blob/v0.11.0/docs/guides/plugins.md#resolve-a-kit-into-flat-recipes).
 Run `uv run python -m examples.38_session_store`,
 `uv run python -m examples.39_typed_session_store` and
 `uv run python -m examples.40_atomic_session_store` for offline persistence examples.
@@ -1887,7 +1887,7 @@ agent = Agent(instructions="Help with the workspace.", plugins=[workspace])
 ```
 
 See [prompt composition](docs/guides/context.md) and
-[kit composition](docs/guides/plugins.md#publish-library-defaults-with-pluginpack) for
+[kit composition in 0.10.0](https://github.com/mathisarends/harnessed/blob/v0.10.0/docs/guides/plugins.md#publish-library-defaults-with-kit) for
 provider timing, ordering and slot precedence.
 
 ## 0.9.0 (2026-11-01)

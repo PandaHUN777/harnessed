@@ -4,6 +4,16 @@ Harnessed 0.x is alpha software. This page summarizes the latest release and the
 compatibility policy. The [changelog](https://github.com/mathisarends/harnessed/blob/main/CHANGELOG.md)
 is the complete version history and upgrade reference.
 
+## 0.30.0 (Unreleased)
+
+Plugins can [contribute skills](guides/skills.md#skills-a-plugin-brings), and
+runtime mounts add their instructions to the system prompt. The experimental
+[`Extensions` plugin](guides/extensions.md) loads and replaces plugins from files.
+
+**Upgrade.** Update runtime mount calls and skill imports and configuration
+using the [upgrade steps](https://github.com/mathisarends/harnessed/blob/main/CHANGELOG.md#upgrade-from-0291).
+Existing saved sessions need no storage migration.
+
 ## 0.29.1 (2026-11-25)
 
 Harnessed can reopen full checkpoints written by 0.28.0, including paused
@@ -304,7 +314,7 @@ application. Published artifacts and dates are listed in
 | 0.5.0 | Tool metadata, action chains and step summaries | [From 0.4.0](https://github.com/mathisarends/harnessed/blob/main/CHANGELOG.md#upgrade-from-040) |
 | 0.4.0 | Prompt composition, MCP and conditional tools | [From 0.3.0](https://github.com/mathisarends/harnessed/blob/main/CHANGELOG.md#upgrade-from-030) |
 | 0.3.0 | Tracing and explicit plugin requirements | [From 0.2.0](https://github.com/mathisarends/harnessed/blob/main/CHANGELOG.md#upgrade-from-020) |
-| 0.2.0 | Event API and storage contracts | [From 0.1.0](https://github.com/mathisarends/harnessed/blob/main/CHANGELOG.md#upgrade-from-010) |
+| 0.2.0 | Event API and storage contracts | [From 0.1.0](https://github.com/mathisarends/harnessed/blob/main/CHANGELOG.md#020-2026-10-29) |
 
 The [initial release](https://github.com/mathisarends/harnessed/releases/tag/v0.1.0)
 introduced the agent SDK, reversible plugins and optional model integrations.

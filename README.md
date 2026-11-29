@@ -248,8 +248,8 @@ Read the [documentation on GitHub](https://github.com/mathisarends/harnessed/blo
 
 The [SDK reference](https://github.com/mathisarends/harnessed/blob/main/docs/reference/sdk.md)
 covers the public API; [executable examples](https://github.com/mathisarends/harnessed/blob/main/docs/guides/examples.md)
-show complete offline compositions. The standalone `harnessed.kernel` uses only
-the standard library.
+show complete offline compositions. Importing `harnessed.kernel` initializes
+the SDK and loads Pydantic.
 
 Harnessed 0.x is alpha software. Read the
 [compatibility policy](https://github.com/mathisarends/harnessed/blob/main/docs/releases.md)
