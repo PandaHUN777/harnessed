@@ -65,18 +65,20 @@ once when constructing the agent; sessions reuse that content.
 
 ## Customize a plugin's instructions
 
-Use `plugin.with_instructions(...)` to replace one configured plugin's prompt
-block or `plugin.without_instructions()` to omit it. Both methods return a new
-recipe of the same type.
+Use the options the plugin author provides to select its instruction content.
+In the `Observe` example, `screenshots=False` omits the screenshot guidance.
+Supply application-wide instructions with `Agent(instructions=...)` or list a
+`SystemPrompt` in a `Harness`.
 
 ```python
-observe = Observe(config=ObserveConfig())
-agent = Agent(plugins=[observe.with_instructions("Use the latest browser screenshot.")])
+agent = Agent(
+    instructions="Report the current page state before each action.",
+    plugins=[Observe(config=ObserveConfig(screenshots=False))],
+)
 ```
 
-Pass a `SystemPrompt` to `with_instructions(...)` for multiple sections. Runtime
-mounts apply these settings too. The authoring method `instructions()` supplies
-the defaults for unmodified recipes.
+Use a `SystemPrompt` for multiple application sections. The same plugin
+configuration determines its instructions when mounted at runtime.
 
 ## Compose content and select a renderer
 
@@ -143,9 +145,9 @@ start of each step, the runtime records a `SystemMessageEvent` if the effective
 system text has changed since it was last recorded.
 
 A mount is not restored when reopening a session; the next step then records the
-prompt without it. Mount `plugin.without_instructions()` to add tools without
-evaluating section providers, reading section files or running section factories.
-Skills have their own section and [`without_skills()`](skills.md#skills-a-plugin-brings).
+prompt without it. Mount a tools-only plugin when you need to select its tools
+independently of guidance in another plugin. Plugin skills appear in a
+[separate section](skills.md#skills-a-plugin-brings).
 
 Mounts can change the system text and tool catalog. How much of the next request
 can reuse the cached prefix depends on the provider. Use a

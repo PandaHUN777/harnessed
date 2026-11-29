@@ -51,6 +51,9 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   keyword-only, and `dataclasses.replace()` no longer applies to it.
 - **Breaking:** listing a second `Approvals`, `Context` or `AgentLoop` in
   `plugins=` raises `PluginConflict` instead of `TypeError`.
+- **Breaking:** `Plugin.without_skills()`, `Plugin.without_tools()`,
+  `Plugin.without_instructions()` and `Plugin.with_instructions()` have been
+  removed, along with the `ToolAvailability.EXCLUDED` state.
 - `Agent(plugins=[Service(Model, model)])` selects the model. Passing `model=` as
   well raises `PluginConflict`.
 - The skill tools and the token counter are no longer mounted outside the plugin
@@ -58,6 +61,9 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   `SkillTools` raises `PluginConflict`. `Context` declares that it needs a
   `TokenCounter`.
 - Import `SkillTools` from `harnessed`.
+- A `Harness` without `SkillTools()` checks the discovered skills when opening a
+  session. An empty catalog needs no loader, including when a mounted plugin's
+  folder contains no skills.
 - `Agent(loop=...)` accepts any `Loop`, and `agent.loop` is typed as `Loop`.
 - `Agent(context=...)` accepts any `ContextStrategy`, and `agent.context` is
   typed as `ContextStrategy`.
@@ -79,6 +85,18 @@ plugins `Agent` places for its other arguments. Skip the first
 that reads `AgentLoop` settings from `agent.loop`, or `Context` settings from
 `agent.context`, keeps its own reference to the object it passed. Import
 `SkillTools` from `harnessed` instead of `harnessed.skills.tools`.
+
+Replace calls to `without_skills()` and `without_tools()` by selecting plugins
+with the capabilities you need or using options the plugin author provides.
+Authors can return the selected sources from `skills()` and place independently
+selectable `@tool` declarations in separate plugins. An omitted tool reports
+`ToolAvailability.NOT_REGISTERED` when no active registration supplies it.
+
+For `with_instructions()` and `without_instructions()`, use a plugin-provided
+configuration option or select a plugin with the desired guidance. Authors
+can return an empty `SystemPrompt()` from `instructions()` to omit the block.
+Put application-wide guidance in `Agent(instructions=...)` or list a
+`SystemPrompt` in `Harness(...)`.
 
 ## 0.30.0 (2026-11-29)
 
@@ -668,7 +686,7 @@ read directly.
   methods, including inherited methods, before schema construction and
   predicate evaluation. `session.tools.explain(...)` reports `EXCLUDED` when
   an active recipe excluded that name and no active tool supplies it. See
-  [tool exclusions](docs/guides/tools.md#exclude-tools-from-a-plugin).
+  [upgrade notes for the removal of tool exclusions](#upgrade-from-0300).
 
 ### Changed
 

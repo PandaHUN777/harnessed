@@ -1,5 +1,6 @@
 import asyncio
 import json
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,7 @@ from harnessed.errors import ConfigError, PluginConflict, ToolNameConflict
 from harnessed.models import ToolCall, ToolStatus
 from harnessed.plugins import Skills
 from harnessed.prompts import PromptFormat
-from harnessed.skills import SkillCatalog, SkillDirectory
+from harnessed.skills import SkillCatalog, SkillDirectory, SkillSource
 from harnessed.testing import ScriptedModel, call, mount_plugin
 from harnessed.tools import ToolAvailability, ToolRegistry
 
@@ -49,6 +50,11 @@ class Hue(Plugin):
 class HueScenes(Plugin):
     def skills(self):
         return [SCENES]
+
+
+class LightConfig(PluginConfig):
+    pairing: bool
+    guidance: str
 
 
 def names(session):
@@ -85,12 +91,26 @@ async def test_a_harness_lists_the_skill_tools_next_to_the_plugins_that_bring_sk
     assert json.loads(result.tool_calls[0][1].text)["instructions"] == "Dim before color."
 
 
-async def test_a_harness_rejects_skills_that_no_tool_could_load():
-    with pytest.raises(ConfigError, match=r"Hue, HueScenes bring skills, but no SkillTools\(\)"):
-        Harness(ScriptedModel([]), AgentLoop(), Hue(), HueScenes().without_skills("hue-scenes"))
-    harness = Harness(ScriptedModel([]), AgentLoop(), Hue().without_skills(), Skills())
+async def test_a_harness_reports_only_plugins_with_skills_when_the_tools_are_missing(tmp_path):
+    harness = Harness(ScriptedModel([]), AgentLoop(), Hue(), Skills(tmp_path))
+    with pytest.raises(ConfigError, match=r"Skills from Hue require SkillTools\(\)"):
+        async with harness.session():
+            pass
+
+
+@pytest.mark.parametrize("use_folder", [False, True], ids=["no-sources", "empty-folder"])
+async def test_empty_skills_need_no_skill_tools_at_startup_or_on_mount(use_folder, tmp_path):
+    plugin = Skills(tmp_path) if use_folder else Skills()
+    harness = Harness(ScriptedModel([]), AgentLoop(), plugin)
     async with harness.session() as session:
-        assert names(session) == [] and tool_names(session) == {"set_light"}
+        assert names(session) == [] and tool_names(session) == set()
+        assert await session.prompt.render() == ""
+    async with Harness(ScriptedModel([]), AgentLoop()).session() as session, session.mount(plugin):
+        assert names(session) == [] and tool_names(session) == set()
+        assert await session.prompt.render() == ""
+
+
+def test_agent_rejects_an_explicit_second_skill_tools_plugin():
     with pytest.raises(PluginConflict, match="skill_tools"):
         Agent(plugins=[SkillTools()])
 
@@ -98,15 +118,13 @@ async def test_a_harness_rejects_skills_that_no_tool_could_load():
 async def test_a_runtime_mount_with_skills_needs_the_skill_tools():
     async with Harness(ScriptedModel([]), AgentLoop()).session() as session:
         before = await session.prompt.render()
-        with pytest.raises(ConfigError, match="Hue brings skills, but this session has no"):
+        with pytest.raises(ConfigError, match=r"Skills from Hue require SkillTools\(\)"):
             await session.mount(Hue())
         assert names(session) == [] and tool_names(session) == set()
         assert await session.prompt.render() == before
-        async with session.mount(Hue().without_skills()):
-            assert tool_names(session) == {"set_light"}
         async with session.mount(SkillTools()), session.mount(Hue()):
             assert (await load(session, "hue-scenes")).status is ToolStatus.OK
-        with pytest.raises(ConfigError, match="this session has no SkillTools"):
+        with pytest.raises(ConfigError, match=r"Skills from Hue require SkillTools\(\)"):
             await session.mount(Hue())
 
 
@@ -123,17 +141,33 @@ async def test_skills_of_several_plugins_share_one_catalog_naming_their_plugin()
         assert prompt.count("<skills>") == 1
 
 
-async def test_skills_can_depend_on_the_plugin_configuration():
-    class LightConfig(PluginConfig):
-        pairing: bool
-
+@pytest.mark.parametrize("runtime", [False, True], ids=["startup", "mount"])
+async def test_the_same_plugin_declarations_apply_at_startup_and_on_mount(runtime):
     class ConfiguredHue(Plugin[LightConfig]):
-        def skills(self):
+        def instructions(self) -> SystemPrompt:
+            return SystemPrompt(self.config.guidance)
+
+        def skills(self) -> list[SkillSource]:
             return [SCENES, PAIRING] if self.config.pairing else [SCENES]
 
-    plugin = ConfiguredHue(config=LightConfig(pairing=False))
-    async with Agent(model=ScriptedModel([]), plugins=[plugin]).session() as session:
+        @tool
+        def select_scene(self, name: str) -> str:
+            """Activate a scene by name."""
+            return name
+
+    plugin = ConfiguredHue(config=LightConfig(pairing=False, guidance="Use exact scene names."))
+    listed = [] if runtime else [plugin]
+    harness = Harness(ScriptedModel([]), AgentLoop(), SkillTools(), listed)
+    async with (
+        harness.session() as session,
+        session.mount(plugin) if runtime else nullcontext(),
+    ):
         assert names(session) == ["hue-scenes"]
+        assert tool_names(session) == {"select_scene", "load_skill", "read_skill_file"}
+        prompt = await session.prompt.render()
+        assert "Use exact scene names." in prompt.split("\n\n")
+        assert "Set the lights to a scene." in prompt
+        assert "Pair a Hue bridge." not in prompt
 
 
 async def test_a_session_without_skills_can_configure_approval_for_the_reader():
@@ -151,39 +185,11 @@ async def test_a_session_without_skills_can_configure_approval_for_the_reader():
             assert result.tool_calls[0][1].text == "Denied by policy"
 
 
-async def test_without_skills_excludes_named_or_all_skills():
-    recipe = Hue()
-    named = recipe.without_skills("hue-pairing")
-    async with Agent(model=ScriptedModel([]), plugins=[named]).session() as session:
-        assert names(session) == ["hue-scenes"]
-        assert "Pair a Hue bridge." not in await session.prompt.render()
-    none = recipe.without_skills()
-    async with Agent(model=ScriptedModel([]), plugins=[none]).session() as session:
-        assert names(session) == [] and tool_names(session) == {"set_light"}
-    async with Agent(model=ScriptedModel([]), plugins=[recipe]).session() as session:
-        assert names(session) == ["hue-scenes", "hue-pairing"]
-
-
-async def test_excluding_an_unknown_skill_fails_at_session_open():
-    agent = Agent(model=ScriptedModel([]), plugins=[Hue().without_skills("hue-scene")])
-    with pytest.raises(ConfigError, match="Hue does not have: hue-scene"):
-        async with agent.session():
-            pass
-
-
 async def test_two_plugins_cannot_contribute_the_same_skill_name():
     agent = Agent(model=ScriptedModel([]), plugins=[Hue(), HueScenes()])
     with pytest.raises(PluginConflict, match="contributed by both Hue and HueScenes"):
         async with agent.session():
             pass
-
-
-async def test_an_application_replaces_a_plugin_skill_by_excluding_it():
-    own = Skill(name="hue-scenes", description="House scenes.", instructions="House rules.")
-    plugins = [Hue().without_skills("hue-scenes"), Skills(own)]
-    async with Agent(model=ScriptedModel([]), plugins=plugins).session() as session:
-        result = await load(session, "hue-scenes")
-        assert json.loads(result.text)["instructions"] == "House rules."
 
 
 async def test_several_skills_plugins_can_be_listed():

@@ -167,16 +167,16 @@ text or a structured document.
 Content documents use strings, `Instructions` and nested `SystemPrompt` values.
 The outer format controls all nested content. There are no descriptors, section
 references, fragments, rest slots, exclusion registries or unplaced policies.
-Override the complete plugin method to replace or omit its block. Runtime
-mounts have one form: their block joins the system prompt.
+The plugin's `instructions()` method can select content from its configuration
+or return an empty document. A runtime mount adds the resulting block to the
+system prompt.
 
 ## Runtime mounts and tests
 
 A runtime mount adds its activation-owned instructions to the system prompt and
-removes them on teardown; `without_instructions()` skips the providers. The
-instructions of the plugins an agent was built with stay unchanged. Events remain independent typed
-contracts; subscriptions add no producer dependencies, and codec lifetime remains
-independent of active listeners.
+removes them on teardown. Listed plugins supply the fixed prompt blocks. Events
+remain independent typed contracts and subscriptions add no producer dependencies.
+Codec lifetime is independent of active listeners.
 
 `harnessed.testing.mount_plugin(recipe, services=(Service(Contract, fake),))`
 provides a small typed activation fixture, including a tool registry and guaranteed

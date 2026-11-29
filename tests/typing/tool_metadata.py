@@ -55,8 +55,6 @@ class Tools(Plugin):
 
 assert_type(Tools().with_tool(Tools.switch, description="Switch to another workspace"), Tools)
 assert_type(Param(default=0.15, le=1), Param)
-assert_type(Tools().without_tools(Tools.switch), Tools)
-Tools().without_tools("switch")  # ty: ignore[invalid-argument-type]
 
 
 def inspect_hooks(policy: ToolPolicy, review: ReviewToolResult, step: PreStep) -> None:

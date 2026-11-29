@@ -27,7 +27,7 @@ from harnessed.kernel import (
 from harnessed.models import ToolCall, ToolDefinition, ToolResult, ToolStatus
 
 from .arguments import ToolArguments, tool_result_content
-from .availability import RecipeExclusions, ToolAvailability, ToolExplanation
+from .availability import ToolAvailability, ToolExplanation
 from .context import ToolContext, ToolContexts
 from .enabled import (
     BoundToolEnabled,
@@ -133,7 +133,7 @@ class ToolSpec:
     def needs(self) -> tuple[type, ...]:
         return (ToolRegistry,)
 
-    def mount(self, scope: Scope, callback: Callable) -> Disposer | None:
+    def mount(self, scope: Scope, callback: Callable) -> Disposer:
         return scope[ToolRegistry].mount_declared(self, callback, owner=scope)
 
 
@@ -226,33 +226,11 @@ class ToolRegistry:
         self._ctx = scope
         self._tools: dict[str, list[_Tool]] = {}
         self._converters: dict[type, list[_Converter]] = {}
-        self._exclusions: dict[Scope, RecipeExclusions] = {}
         self._references: list[ToolReference] = []
         self._envelopes: list[_RegistryEnvelope] = []
 
-    def exclude(self, references: Iterable[ToolReference], *, owner: Scope) -> None:
-        """Record the recipe exclusions for one activation's lifetime."""
-        excluded = tuple(references)
-
-        def install(registration: RegistrationState) -> Callable[[], None]:
-            if owner in self._exclusions:
-                raise ValueError("Tool exclusions already configured for this activation")
-            self._exclusions[owner] = RecipeExclusions(excluded, registration)
-
-            def remove() -> None:
-                del self._exclusions[owner]
-
-            return remove
-
-        owner.register(install)
-
-    def mount_declared(
-        self, spec: ToolSpec, callback: Callable, *, owner: Scope
-    ) -> Disposer | None:
-        """Mount a selected method with its activation-specific parameter fields."""
-        exclusions = self._exclusions.get(owner)
-        if exclusions is not None and any(ref.matches(callback) for ref in exclusions.references):
-            return None
+    def mount_declared(self, spec: ToolSpec, callback: Callable, *, owner: Scope) -> Disposer:
+        """Mount a declared method with its activation-specific parameter fields."""
         fields = None
         if spec.parameter_fields is not None:
             if not isinstance(callback, MethodType):
@@ -623,18 +601,14 @@ class ToolRegistry:
     ) -> ToolExplanation:
         """Inspect the current binding, including registrations hidden from the model."""
         if isinstance(name, str):
-            selected = name
+            wire_name = name
             tool = self._visible(self._tools.get(name, []))
         else:
             selected = tool_reference(name)
+            wire_name = selected.name
             tool = self._current_method(selected)
         if tool is None:
-            excluded = any(entry.explains(selected) for entry in self._exclusions.values())
-            availability = (
-                ToolAvailability.EXCLUDED if excluded else ToolAvailability.NOT_REGISTERED
-            )
-            wire_name = selected if isinstance(selected, str) else selected.name
-            return ToolExplanation(wire_name, availability)
+            return ToolExplanation(wire_name, ToolAvailability.NOT_REGISTERED)
         definition = self._layout(tool).definition
         missing = self._missing_services(tool, scope)
         if missing:

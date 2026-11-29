@@ -109,11 +109,7 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
         if not config.model_config.get("frozen"):
             raise TypeError("Plugin Config models must be frozen; inherit PluginConfig")
         self.config = config
-        self._excluded_tools: frozenset[ToolReference] = frozenset()
         self._tool_overrides: dict[Callable[..., Any], ToolOverride] = {}
-        self._instruction_override: SystemPrompt | None = None
-        self._without_skills = False
-        self._excluded_skills: frozenset[str] = frozenset()
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -141,29 +137,7 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
             raise TypeError("Plugin constructors must call super().__init__()")
         instance: Self = super().create_instance()
         object.__setattr__(instance, "config", self.config)
-        instance._instruction_override = self._instruction_override
         return instance
-
-    def with_instructions(self, instructions: str | SystemPrompt) -> Self:
-        """Return a configured copy with a replacement prompt block.
-
-        An empty SystemPrompt removes the block.
-        """
-        if not isinstance(instructions, str | SystemPrompt):
-            raise TypeError("instructions must be text or a SystemPrompt")
-        document = SystemPrompt(instructions) if isinstance(instructions, str) else instructions
-        configured: Self = self._configured_copy()
-        configured._instruction_override = document
-        return configured
-
-    def without_tools(self, *tools: Callable[..., Any] | ToolReference) -> Self:
-        """Return a recipe copy excluding the selected declared tools from registration."""
-        configured: Self = self._configured_copy()
-        excluded = set(self._excluded_tools)
-        for tool in tools:
-            excluded.add(self._declared_reference(tool))
-        configured._excluded_tools = frozenset(excluded)
-        return configured
 
     def with_tool(
         self,
@@ -186,24 +160,6 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
         """Read the settings for a tool declaration on this recipe."""
         return self._tool_overrides.get(declaration, ToolOverride())
 
-    def without_instructions(self) -> Self:
-        """Return a configured copy that contributes no prompt block."""
-        return self.with_instructions(SystemPrompt())
-
-    def without_skills(self, *names: str) -> Self:
-        """Return a recipe copy without the named skills, or without any skills.
-
-        A name the plugin does not contribute fails when a session opens.
-        """
-        if any(not isinstance(name, str) for name in names):
-            raise TypeError("without_skills() takes skill names")
-        configured: Self = self._configured_copy()
-        if names:
-            configured._excluded_skills = self._excluded_skills.union(names)
-        else:
-            configured._without_skills = True
-        return configured
-
     def instructions(self) -> SystemPrompt:
         """Return pure configuration-derived content, collected once per selected recipe.
 
@@ -215,13 +171,7 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
     def prompt_contribution(self) -> PromptContribution:
         """Normalize this recipe's prompt metadata for the runtime."""
         name = as_plugin_spec(self).name
-        override = self._instruction_override
-        if override is not None:
-            provider = (lambda: override) if override.sections else None
-        else:
-            provider = (
-                self.instructions if type(self).instructions is not Plugin.instructions else None
-            )
+        provider = self.instructions if type(self).instructions is not Plugin.instructions else None
         return PromptContribution(name, provider)
 
     def skills(self) -> Sequence[SkillSource]:
@@ -235,11 +185,11 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
         return ()
 
     def skill_contribution(self) -> SkillContribution | None:
-        """Normalize this recipe's skills for the runtime; None without any."""
-        if self._without_skills or type(self).skills is Plugin.skills:
+        """Normalize the skill sources declared by a plugin's ``skills()`` method."""
+        if type(self).skills is Plugin.skills:
             return None
         name = as_plugin_spec(self).name
-        return SkillContribution(self, name, tuple(self.skills()), self._excluded_skills)
+        return SkillContribution(self, name, tuple(self.skills()))
 
     def mcp_servers(self) -> Sequence[MCPServerContribution]:
         """Declare MCP server recipes from configuration. Each activation owns its connections."""
@@ -276,7 +226,7 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
 
     def _configured_copy(self) -> Self:
         if self.recipe is not self:
-            raise TypeError("Configure tools and instructions on the plugin recipe")
+            raise TypeError("Configure tools on the plugin recipe")
         configured: Self = copy(self)
         if (
             configured is self
@@ -365,15 +315,10 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
 
     async def _setup(self, scope: Scope) -> None:
         await self.setup(scope.plugin_scope)
-        recipe: Self = self.recipe
-        excluded = recipe._excluded_tools
-        if excluded:
-            bound = tuple(replace(ref, owner=self) for ref in excluded)
-            scope[ToolRegistry].exclude(bound, owner=scope)
         registry = scope.get(SkillRegistry)
         # Isolated test mounts have no prompt and therefore no skills.
         if registry is not None and type(self).skills is not Plugin.skills:
-            await registry.activate(recipe, owner=scope)
+            await registry.activate(self.recipe, owner=scope)
         for server in self.mcp_servers():
             if not isinstance(server, MCPServerContribution):
                 raise TypeError("mcp_servers() must return MCP server recipes")

@@ -24,7 +24,7 @@ class ToolReference:
         return self.matches_binding(declaration, owner)
 
     def matches_binding(self, declaration: Callable, owner: object | None) -> bool:
-        """Match a registered or excluded declaration by identity and optional owner."""
+        """Match a declaration by identity and optional owner."""
         return declaration is self.declaration and (
             self.owner is None
             or self.owner is owner
