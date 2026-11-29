@@ -584,6 +584,7 @@ Each name has one import home:
 | Plugin.without_instructions() | Return a recipe that contributes no prompt block |
 | Plugin.skills() | Synchronous provider of `SkillSource` values, derived from configuration. Folder paths must be absolute |
 | Plugin.without_skills(*names) | Return a recipe without the named skills, or without any |
+| Plugin.mcp_servers() | Synchronous provider of MCP recipes. Each activation owns its connections and remote tools. See the [MCP guide](../guides/mcp.md#bring-servers-with-a-plugin) |
 | Plugin.setup(scope: PluginScope) / teardown(scope: PluginScope) | Async activation lifecycle; dependencies bind first and cleanup remains framework-owned |
 | Plugin.scope | The activation's PluginScope for tools and hooks; raises on a recipe or finished activation |
 | PluginScope | Concrete resource/registration view; enter, effect, provide, on, dispatch, register, lookup and owner_name |
