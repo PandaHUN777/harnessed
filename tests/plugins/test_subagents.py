@@ -4,7 +4,19 @@ from dataclasses import replace
 
 import pytest
 
-from harnessed import Agent, AgentLoop, Approvals, Decision, Plugin, ToolContext, tool
+from harnessed import (
+    Agent,
+    AgentLoop,
+    Approvals,
+    Decision,
+    Inject,
+    Plugin,
+    PluginScope,
+    ToolContext,
+    hook,
+    needs,
+    tool,
+)
 from harnessed.approvals import ApprovalReviewRequest
 from harnessed.events import (
     ApprovalNeededEvent,
@@ -20,7 +32,6 @@ from harnessed.events import (
 )
 from harnessed.events.codec import builtin_codec
 from harnessed.hooks import SessionOpened
-from harnessed.kernel import Inject, PluginScope, hook, needs
 from harnessed.models import (
     ApprovalResponse,
     ApprovalSource,

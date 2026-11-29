@@ -4,7 +4,7 @@ import threading
 import pytest
 
 from harnessed import Agent as Application
-from harnessed import AgentLoop, Approvals, Plugin, ToolContext, tool
+from harnessed import AgentLoop, Approvals, Inject, Plugin, PluginScope, ToolContext, hook, tool
 from harnessed.events import (
     ToolCallFinishedEvent,
     ToolCallRequestedEvent,
@@ -12,7 +12,6 @@ from harnessed.events import (
     ToolProgressEvent,
 )
 from harnessed.events.codec import builtin_codec
-from harnessed.kernel import Inject, PluginScope, hook
 from harnessed.models import Decision, ModelChunk, Role, ToolCall, ToolStatus
 from harnessed.plugins.filesystem import Filesystem, FileSystemBackend, LocalFileSystem
 from harnessed.runtime.hooks import ReviewToolResult

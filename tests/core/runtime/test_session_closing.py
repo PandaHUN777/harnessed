@@ -2,10 +2,9 @@ import asyncio
 
 import pytest
 
-from harnessed import Agent, Plugin
+from harnessed import Agent, Plugin, PluginScope
 from harnessed.errors import SessionStateError
 from harnessed.hooks import SessionClosing
-from harnessed.kernel import PluginScope
 from harnessed.models import ModelChunk
 from harnessed.runtime.control import SessionStatus
 from harnessed.testing import CallbackModel, ScriptedModel

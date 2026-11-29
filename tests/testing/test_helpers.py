@@ -2,10 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from harnessed import Agent, Approvals, Decision, SystemPrompt
+from harnessed import Agent, Approvals, Decision, Instructions, SystemPrompt
 from harnessed.plugins import Filesystem, LocalWorkspace, Shell, WorkspaceBackends
 from harnessed.plugins.filesystem import FileSystemBackend, LocalFileSystem
-from harnessed.prompts import Instructions
 from harnessed.testing import FakeShell, InMemoryFS, ScriptedModel, assert_tool_called, call, reply
 
 pytest_plugins = ["harnessed.testing.pytest_plugin"]

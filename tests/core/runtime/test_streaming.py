@@ -5,7 +5,7 @@ from contextlib import AsyncExitStack
 import pytest
 from pydantic import BaseModel, field_validator
 
-from harnessed import Agent, Approvals, Decision, Plugin, ToolContext, tool
+from harnessed import Agent, Approvals, Decision, Inject, Plugin, ToolContext, tool
 from harnessed.errors import ApprovalUnavailable, OutputUnavailable, SessionClosed, StreamOverflow
 from harnessed.events import (
     ApprovalNeededEvent,
@@ -27,7 +27,6 @@ from harnessed.events import (
     ToolProgressEvent,
 )
 from harnessed.events.stream import StreamItem, TurnResultEvent
-from harnessed.kernel import Inject
 from harnessed.models import ModelChunk, ModelRequest, StopReason, ToolCall, ToolStatus
 from harnessed.runtime.control import SessionStatus
 from harnessed.runtime.handles import RunHandle, RunStream

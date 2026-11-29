@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from harnessed import Agent, Compaction, Context, Plugin, tool
+from harnessed import Agent, Compaction, Context, Plugin, hook, tool
 from harnessed.context import every_turns
 from harnessed.events import (
     CompactionAppliedEvent,
@@ -12,7 +12,6 @@ from harnessed.events import (
     ObservationsIncludedEvent,
 )
 from harnessed.hooks import Next, PrepareRequest, PreStep, StepDecision
-from harnessed.kernel import hook
 from harnessed.models import ImagePart, ModelRequest, TextPart, UserMessage
 from harnessed.plugins import LatestObservationOnly
 from harnessed.testing import ExtractiveSummarizer, ScriptedModel, call, reply

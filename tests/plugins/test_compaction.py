@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from harnessed import Agent, AgentLoop, Compaction, Context, Plugin
+from harnessed import Agent, AgentLoop, Compaction, Context, Plugin, hook, tool
 from harnessed.context import ContextState, at_ratio, every_turns
 from harnessed.context.compaction import Summary
 from harnessed.errors import ConfigError, ContextLengthExceeded, SessionStateError
@@ -17,7 +17,6 @@ from harnessed.events import (
     TurnOutcome,
 )
 from harnessed.events.codec import builtin_codec
-from harnessed.kernel import hook
 from harnessed.models import (
     AssistantMessage,
     Model,
@@ -33,7 +32,6 @@ from harnessed.models.model import UsagePurpose
 from harnessed.runtime.control import SessionStatus
 from harnessed.runtime.hooks import PrepareRequest
 from harnessed.testing import CallbackModel, ScriptedModel, reply
-from harnessed.tools import tool
 from tests._audit import Audit, AuditProjection
 
 

@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from harnessed import Agent, Approvals, Decision, Plugin, tool
+from harnessed import Agent, Approvals, Decision, Plugin, hook, tool
 from harnessed.errors import ContextLengthExceeded
 from harnessed.events import (
     AssistantMessageEvent,
@@ -13,7 +13,6 @@ from harnessed.events import (
     ToolExecutionFinishedEvent,
     ToolExecutionStartedEvent,
 )
-from harnessed.kernel import hook
 from harnessed.models import ModelChunk, ModelRequest, ModelUsage, ToolCall, ToolStatus
 from harnessed.testing import CallbackModel, ScriptedModel
 from tests._audit import Audit

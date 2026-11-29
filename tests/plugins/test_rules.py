@@ -277,9 +277,8 @@ def test_invalid_rule_options(kwargs):
 
 
 async def test_canonical_match_metadata_survives_output_limits_and_context_resets(tmp_path):
-    from harnessed import Agent, Plugin
+    from harnessed import Agent, Plugin, tool
     from harnessed.testing import ScriptedModel
-    from harnessed.tools import tool
 
     original = "original large output " * 10000
     source = [original]

@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from harnessed import Agent as Application
-from harnessed import AgentLoop, Approvals, Compaction, Context, Decision, Plugin, tool
+from harnessed import AgentLoop, Approvals, Compaction, Context, Decision, Plugin, Service, tool
 from harnessed.context import at_ratio, every_turns
 from harnessed.context.budget import ContextBudget
 from harnessed.context.compaction import Summary
@@ -30,7 +30,6 @@ from harnessed.models import (
     ToolCall,
 )
 from harnessed.runtime.hooks import PrepareRequest
-from harnessed.runtime.plugin import Service
 from harnessed.testing import CallbackModel, ExtractiveSummarizer, ScriptedModel
 from tests._audit import Audit, AuditProjection
 

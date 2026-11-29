@@ -56,9 +56,7 @@ class Agent:
         loop: AgentLoop | None = None,
         plugin_validation: PluginValidation = PluginValidation.ERROR,
     ) -> None:
-        self.plugin_validation = (  # smelt: ignore[VIS004] -- Public Agent setting.
-            PluginValidation(plugin_validation)
-        )
+        self.plugin_validation = PluginValidation(plugin_validation)
         if loop is None:
             loop = AgentLoop()
         if not isinstance(loop, AgentLoop):

@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from harnessed import Agent, Compaction, Context, Plugin, tool
+from harnessed import Agent, Compaction, Context, Plugin, hook, tool
 from harnessed.errors import SessionFormatError
 from harnessed.events import (
     CompactionAppliedEvent,
@@ -13,7 +13,6 @@ from harnessed.events import (
     ModelRequestedEvent,
 )
 from harnessed.hooks import PrepareRequest
-from harnessed.kernel import hook
 from harnessed.models import (
     AssistantMessage,
     ImageReference,

@@ -4,14 +4,13 @@ from dataclasses import replace
 import pytest
 from pydantic import ValidationError
 
-from harnessed import Agent, AgentLoop, Plugin, tool
+from harnessed import Agent, AgentLoop, Plugin, hook, tool
 from harnessed.events import (
     ToolCallFinishedEvent,
     ToolExecutionFinishedEvent,
 )
 from harnessed.events.codec import builtin_codec
 from harnessed.hooks import ReviewToolResult, ToolPolicy
-from harnessed.kernel import hook
 from harnessed.models import Decision, ModelChunk, ToolCall, ToolResult, ToolStatus
 from harnessed.testing import ScriptedModel
 from harnessed.tools import ToolChain

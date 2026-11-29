@@ -6,12 +6,10 @@ from typing import Literal
 import pytest
 from pydantic import PydanticInvalidForJsonSchema, TypeAdapter, ValidationError
 
-from harnessed import Agent, Plugin, ToolContext, events, tool
+from harnessed import Agent, Inject, Plugin, RunResult, ToolContext, events, tool
 from harnessed.errors import SessionFormatError
 from harnessed.events.registry import EventRegistry
 from harnessed.events.stream import StreamEvent, TurnResultEvent
-from harnessed.kernel import Inject
-from harnessed.sessions.result import RunResult
 from harnessed.testing import ScriptedModel, call
 from tests._audit import Audit
 

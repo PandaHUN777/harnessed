@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from pydantic import BaseModel, field_validator
 
-from harnessed import Agent, Plugin, tool
+from harnessed import Agent, AgentLoop, OutputContract, Plugin, PluginScope, tool
 from harnessed.errors import ConfigError, OutputUnavailable, OutputValidationError
 from harnessed.events import (
     OutputValidatedEvent,
@@ -14,7 +14,6 @@ from harnessed.events import (
     TurnOutcome,
 )
 from harnessed.events.codec import builtin_codec
-from harnessed.kernel import PluginScope
 from harnessed.models import (
     AssistantMessage,
     Decision,
@@ -27,9 +26,7 @@ from harnessed.models import (
     StopReason,
     ToolCall,
 )
-from harnessed.output import OutputContract
 from harnessed.output.contracts import OutputTypes
-from harnessed.runtime.agent_loop import AgentLoop
 from harnessed.runtime.hooks import PrepareRequest, ToolPolicy
 from harnessed.testing import CallbackModel, ScriptedModel
 from tests._audit import Audit

@@ -2,10 +2,9 @@ import warnings
 
 import pytest
 
-from harnessed import Agent, Plugin, Service, Session, tool
+from harnessed import Agent, Plugin, PluginValidation, Service, Session, tool
 from harnessed.errors import ConfigError, PluginDependencyError, PluginDependencyWarning
 from harnessed.kernel import Key, PluginScope, needs, observes
-from harnessed.runtime.composition import PluginValidation
 from harnessed.sessions import SessionContext
 from harnessed.sessions.log import SessionLog
 from harnessed.testing import ScriptedModel

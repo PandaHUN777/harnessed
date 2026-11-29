@@ -4,7 +4,7 @@ import json
 import pytest
 from pydantic import BaseModel, Field
 
-from harnessed import Agent, AgentLoop, FinalStepPolicy, Plugin, tool
+from harnessed import Agent, AgentLoop, FinalStepPolicy, Plugin, PluginScope, hook, tool
 from harnessed.errors import OutputUnavailable, OutputValidationError
 from harnessed.events import (
     ControlState,
@@ -16,7 +16,6 @@ from harnessed.events import (
     TurnStartedEvent,
 )
 from harnessed.hooks import Next, OutputDecision, PrepareOutput, TurnStopping
-from harnessed.kernel import PluginScope, hook
 from harnessed.models import ModelChunk, ModelInfo, ModelUsage, StopReason, ToolStatus
 from harnessed.testing import CallbackModel, ScriptedModel, call, reply
 from tests._commits import CommitRecorder

@@ -6,7 +6,7 @@ from typing import Literal
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from harnessed import Agent, Plugin, ToolContext, tool
+from harnessed import Agent, Inject, Plugin, ToolContext, tool
 from harnessed.errors import SessionFormatError
 from harnessed.events import (
     ControlState,
@@ -16,7 +16,6 @@ from harnessed.events import (
     UserMessageEvent,
 )
 from harnessed.events.registry import EventRegistry
-from harnessed.kernel import Inject
 from harnessed.models import ImageReference, ModelChunk, UserMessage
 from harnessed.sessions import (
     JournalEntry,

@@ -3,8 +3,7 @@ from typing import Annotated
 import pytest
 from pydantic import BaseModel, Field, field_validator
 
-from harnessed import Agent, Plugin, ToolContext, tool
-from harnessed.kernel import Inject
+from harnessed import Agent, Inject, Plugin, ToolContext, tool
 from harnessed.testing import ScriptedModel, call
 from harnessed.tools import Param
 

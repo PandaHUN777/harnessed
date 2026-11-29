@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from harnessed import Agent as Application
-from harnessed import Approvals, Plugin, Service, tool
+from harnessed import Approvals, Plugin, Service, hook, tool
 from harnessed.approvals.policy import ApprovalState
 from harnessed.approvals.responders import Approver, CallbackApprover
 from harnessed.events import (
@@ -15,7 +15,6 @@ from harnessed.events import (
     ToolExecutionStartedEvent,
     ToolPolicyAppliedEvent,
 )
-from harnessed.kernel import hook
 from harnessed.models import Decision, ModelChunk, ToolCall
 from harnessed.runtime.hooks import ToolPolicy
 from harnessed.testing import ScriptedModel

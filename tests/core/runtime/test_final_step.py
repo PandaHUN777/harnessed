@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 from pydantic import BaseModel
 
-from harnessed import Agent, AgentLoop, FinalStepPolicy, Plugin, tool
+from harnessed import Agent, AgentLoop, FinalStepPolicy, Plugin, hook, tool
 from harnessed.errors import OutputUnavailable
 from harnessed.events import (
     ModelRequestedEvent,
@@ -12,7 +12,6 @@ from harnessed.events import (
     ToolExecutionStartedEvent,
 )
 from harnessed.hooks import PrepareRequest, PreStep, ToolPolicy, TurnStopping
-from harnessed.kernel import hook
 from harnessed.models import (
     ModelChunk,
     ModelInfo,

@@ -26,7 +26,7 @@ owns activation, suspension, dependency ordering and disposal. The view is an AP
 boundary, not an isolation mechanism for arbitrary Python code.
 
 `PluginScope` is defined in `harnessed.kernel`, alongside `Scope`, and plugin authors
-import it from the lazy SDK root. The standalone kernel remains standard-library-only.
+import it from the SDK root. Kernel modules use only standard-library dependencies.
 Kernel `PluginBase` and function plugins retain their general composition and
 injection capabilities. The application retains `session.scope`.
 

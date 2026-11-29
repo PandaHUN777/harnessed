@@ -3,9 +3,8 @@ from dataclasses import FrozenInstanceError
 import pytest
 from pydantic import ValidationError
 
-from harnessed import Agent, Approvals, Decision, Plugin, tool
+from harnessed import Agent, Approvals, Decision, Plugin, hook, tool
 from harnessed.hooks import ExecuteTool
-from harnessed.kernel import hook
 from harnessed.models import ToolCall, ToolDefinition
 from harnessed.testing import ScriptedModel, call
 from harnessed.tools import (

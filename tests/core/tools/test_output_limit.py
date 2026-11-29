@@ -4,11 +4,10 @@ import sys
 import pytest
 
 from harnessed import Agent as Application
-from harnessed import Approvals, Context, Decision, Plugin, tool
+from harnessed import Approvals, Context, Decision, Plugin, hook, tool
 from harnessed.context.tool_output_limit import ToolOutputLimit
 from harnessed.events import ToolCallFinishedEvent, ToolExecutionFinishedEvent
 from harnessed.events.codec import builtin_codec
-from harnessed.kernel import hook
 from harnessed.models import ModelChunk, ToolCall, ToolResult, ToolStatus
 from harnessed.plugins import Filesystem, LocalWorkspace, Shell, Spill
 from harnessed.runtime.hooks import ReviewToolResult

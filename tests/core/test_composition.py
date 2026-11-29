@@ -3,10 +3,9 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from harnessed import Agent, Plugin, SystemPrompt
+from harnessed import Agent, Instructions, Plugin, SystemPrompt
 from harnessed.errors import PluginConflict, PluginDependencyError
 from harnessed.kernel import Bundle, PluginScope
-from harnessed.prompts import Instructions
 from harnessed.runtime.composition import CompositionDescription
 from harnessed.testing import ScriptedModel
 

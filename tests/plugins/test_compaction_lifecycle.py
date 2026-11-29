@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from harnessed import Agent, Compaction, Context, Plugin
+from harnessed import Agent, Compaction, Context, Plugin, hook
 from harnessed.context import every_turns
 from harnessed.context.compaction import Summary
 from harnessed.events import (
@@ -12,7 +12,6 @@ from harnessed.events import (
     CompactionStartedEvent,
     TransientEvent,
 )
-from harnessed.kernel import hook
 from harnessed.sessions.publishing import SessionPublished
 from harnessed.testing import ScriptedModel
 from tests._audit import Audit

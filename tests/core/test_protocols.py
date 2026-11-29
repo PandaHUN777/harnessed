@@ -4,12 +4,11 @@ from typing import Protocol
 import pytest
 
 from harnessed import Agent as Application
-from harnessed import Approvals, Plugin
+from harnessed import Approvals, Plugin, PluginScope
 from harnessed.approvals.responders import Approver
 from harnessed.context import TokenCounter
 from harnessed.context.compaction import Summarizer
 from harnessed.events import ToolCallFinishedEvent
-from harnessed.kernel import PluginScope
 from harnessed.models import Decision, Model, ModelChunk, ToolCall
 from harnessed.plugins.filesystem import Filesystem, FileSystemBackend
 from harnessed.plugins.shell import ProcResult, Shell, ShellBackend

@@ -4,7 +4,7 @@ from typing import Annotated, get_args
 import pytest
 from pydantic import Field, TypeAdapter, ValidationError
 
-from harnessed import Agent, Approvals, Decision, Plugin, events, tool
+from harnessed import Agent, Approvals, Decision, Plugin, events, hook, tool
 from harnessed.events import (
     AssistantMessageEvent,
     DurableEvent,
@@ -18,7 +18,6 @@ from harnessed.events import (
 from harnessed.events.codec import builtin_codec
 from harnessed.events.registry import EventRegistry
 from harnessed.events.stream import StreamEvent, TurnResultEvent
-from harnessed.kernel import hook
 from harnessed.models import ModelChunk, ToolCall
 from harnessed.testing import ScriptedModel
 from tests._audit import Audit

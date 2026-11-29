@@ -4,7 +4,7 @@ import weakref
 
 import pytest
 
-from harnessed import Agent, Approvals, Plugin, SystemPrompt, tool
+from harnessed import Agent, Approvals, Instructions, Plugin, PluginScope, SystemPrompt, tool
 from harnessed.events import (
     ApprovalResolvedEvent,
     CompactionAppliedEvent,
@@ -14,7 +14,6 @@ from harnessed.events import (
     TurnStartedEvent,
 )
 from harnessed.events.codec import builtin_codec
-from harnessed.kernel import PluginScope
 from harnessed.models import (
     ApprovalResponse,
     ApprovalSource,
@@ -23,7 +22,6 @@ from harnessed.models import (
     ToolCall,
     ToolStatus,
 )
-from harnessed.prompts import Instructions
 from harnessed.sessions import SessionValue
 from harnessed.sessions.log import SessionLog
 from harnessed.sessions.values import PluginValues

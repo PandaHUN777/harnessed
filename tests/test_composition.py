@@ -2,12 +2,10 @@ import sys
 
 import pytest
 
-from harnessed import Agent, Plugin, Session, SystemPrompt
+from harnessed import Agent, Instructions, Plugin, PluginScope, Session, SystemPrompt, needs
 from harnessed.errors import PluginConflict, PluginDependencyError
-from harnessed.kernel import PluginScope, needs
 from harnessed.models import ToolCall
 from harnessed.plugins import Filesystem, LocalWorkspace, Shell, WorkspaceBackends
-from harnessed.prompts import Instructions
 from harnessed.sessions import SessionContext
 from harnessed.testing import InMemoryFS, ScriptedModel
 from harnessed.tools import ToolRegistry

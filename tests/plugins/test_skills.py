@@ -4,12 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from harnessed import Agent, Compaction, Context, SystemPrompt
+from harnessed import Agent, Compaction, Context, Instructions, SystemPrompt
 from harnessed.errors import ConfigError
 from harnessed.models import ToolCall, ToolStatus
 from harnessed.plugins import Rules, Skill, Skills, Spill, when
 from harnessed.plugins.skills import SkillCatalog
-from harnessed.prompts import Instructions
 from harnessed.testing import ExtractiveSummarizer, ScriptedModel, call
 from harnessed.tools import ToolRegistry
 

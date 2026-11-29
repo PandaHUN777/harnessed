@@ -166,6 +166,9 @@ tests:
   forbidden_mock_paths: [tests/test_architecture.py, tests/test_examples.py]
 
 ignore:
+  - rule: visibility/deep-package-reexport
+    paths: [harnessed/__init__.py]
+    reason: SDK-only names are exported directly from their owners to keep them out of intermediate package APIs.
   - rule: visibility/misplaced-dunder-all
     paths:
       - harnessed/errors.py

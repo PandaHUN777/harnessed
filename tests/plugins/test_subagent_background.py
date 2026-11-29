@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from harnessed import Agent, Approvals, Decision, Plugin, tool
+from harnessed import Agent, Approvals, Decision, Plugin, PluginScope, tool
 from harnessed.events import (
     ApprovalNeededEvent,
     ChildActivity,
@@ -15,7 +15,6 @@ from harnessed.events import (
     SubagentUpdatedEvent,
     ToolCallFinishedEvent,
 )
-from harnessed.kernel import PluginScope
 from harnessed.models import ModelChunk, ToolCall, ToolMessage, ToolStatus
 from harnessed.plugins import Subagents
 from harnessed.runtime.hooks import SessionAppended

@@ -16,7 +16,6 @@ from pathlib import Path
 import re
 
 from harnessed.kernel import Scope, Key, needs
-assert 'pydantic' not in sys.modules
 from harnessed import (
     Agent,
     AgentLoop,
@@ -64,7 +63,6 @@ assert installed.locate_file(licenses[0]).read_text(encoding='utf-8').startswith
 assert (installed.read_text('top_level.txt') or '').split() == ['harnessed']
 assert installed.locate_file('harnessed/__init__.py').resolve() == package
 assert (package.parent / 'py.typed').is_file()
-assert (package.parent / '__init__.pyi').is_file()
 requirements = {
     re.split(r'[\s\[<>=!~;(]', requirement, maxsplit=1)[0].lower().replace('_', '-')
     for requirement in installed.requires or ()
