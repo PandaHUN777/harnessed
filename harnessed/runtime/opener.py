@@ -13,7 +13,6 @@ from harnessed.sessions import SessionContext, SessionRecovery, SessionState, Se
 from harnessed.sessions.files import MemoryFiles, SessionFiles
 from harnessed.sessions.log import SessionLog
 from harnessed.sessions.values import PluginValues
-from harnessed.skills.tools import SkillTools
 from harnessed.tools import ToolRegistry
 from harnessed.tracing import bind_tracer
 
@@ -81,7 +80,6 @@ async def open_session(
                 Service(SessionLog, log),
                 Service(SessionContext, runtime.plugin_context),
                 Service(PluginValues, PluginValues(log)),
-                SkillTools(),
                 *pending,
             ]
         )

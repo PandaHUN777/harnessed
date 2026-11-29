@@ -103,7 +103,9 @@ is no fixed 2,048-token default. If no finite bound is available, `ConfigError`
 requests an explicit ceiling. Token measurements use the session counter and
 one calibration snapshot throughout an operation. The default counter estimates
 UTF-8 bytes / 4 and calibrates from reported provider usage. Supply a tokenizer
-through `Service(TokenCounter, counter)` when available.
+through `Service(TokenCounter, counter)` when available. `Agent` lists the
+default counter as `TokenEstimates()`; a `Harness` that lists `Context` lists a
+counter too.
 
 `target_ratio` or `target_tokens` optionally sets an upper bound for the **entire
 input request after compaction**, including fixed instructions and tool/output
@@ -225,11 +227,57 @@ compaction while idle or paused. Start/finish are not persisted history.
 ## Compact manually
 
 `await session.compact()` returns the committed record, or `None` when there is
-no eligible prefix or smaller valid projection. It works without a plugin,
-using the session model and retaining the latest two complete steps. With a
-plugin it uses that plugin's configuration. Pause a running turn first;
+no eligible prefix or smaller valid projection. It works with a plain
+`Context()`, which `Agent` always places, using the session model and retaining
+the latest two complete steps. With `Context(compaction=...)` it uses that
+configuration. Pause a running turn first;
 compaction preserves pause state. Incoming queued input can arrive during
 summarization, but its model step waits until compaction finishes.
+
+A `Harness` without a plugin in the `context` slot compacts nothing, and
+`session.compact()` returns `None`.
+
+## Replace the context strategy
+
+`Context` is the built-in plugin of the `context` slot. Subclass
+`ContextStrategy` to decide yourself how requests stay within the context
+window:
+
+```python
+from dataclasses import replace
+
+from harnessed import Agent, ContextStrategy
+from harnessed.models import Model, ModelRequest
+
+
+class LastMessages(ContextStrategy):
+    """Send only the most recent messages; the history itself stays complete."""
+
+    def __init__(self, keep: int) -> None:
+        super().__init__()
+        self.keep = keep
+
+    async def prepare(self, request: ModelRequest, *, model: Model) -> ModelRequest:
+        return replace(request, messages=request.messages[-self.keep :])
+
+
+agent = Agent(model=model, context=LastMessages(keep=20))
+```
+
+The session asks the strategy at three points, and each operation defaults to
+doing nothing:
+
+- `prepare(request, model=...)` returns the request to send for a step.
+- `recover(request, model=...)` runs after the provider rejected a request as
+  too long. `True` retries the turn once with a new step; `False` fails it with
+  the provider's error.
+- `compact(request, model=...)` runs for `session.compact()` and returns the
+  `CompactionAppliedEvent` it recorded, or `None`.
+
+A custom strategy replaces `Context` as a whole, including its input budget
+and tool output limit; the default tool output limit of 32,000 characters still
+applies. Summaries recorded in the session history remain the work of `Context`.
+`session.mount(strategy)` lets a strategy answer until it is unmounted.
 
 Run the [offline policy comparison](examples.md) with
 `uv run python -m examples.applications.12_compaction_policies`.

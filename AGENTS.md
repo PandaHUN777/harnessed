@@ -101,13 +101,20 @@ its arguments into that list and imports public names only, which
 a plugin in a slot; do not install services from `Agent`. The model, system
 prompt, approvals, context policy and loop fill the `model`, `prompt`,
 `approvals`, `context` and `loop` slots. A harness lists `Model` and
-`SystemPrompt` values as they are and mounts their plugins itself. The session log, tool registry, system
-prompt store, token counter and skill tools are the fixed vocabulary; keep them out of the list.
+`SystemPrompt` values as they are and mounts their plugins itself. The session log, tool registry and
+system prompt store are the fixed vocabulary; keep them out of the list. The token counter and the skill
+tools are listed plugins that `Agent` places: `TokenEstimates` and `SkillTools` in the `skill_tools`
+slot. Declare `needs(TokenCounter)` on a plugin that counts tokens instead of reading the counter lazily.
 
 A loop subclasses `Loop` and drives a turn through `ActiveTurn` alone. `AgentLoop`
 uses no other runtime module, which `tests/test_architecture.py` checks. Add what
 a loop needs as an `ActiveTurn` operation that writes the turn's records itself;
 do not hand a loop the session log. The session reads the loop once per turn.
+
+The plugin in the `context` slot subclasses `ContextStrategy`. The step runner
+and `session.compact()` reach history reduction only through its `prepare`,
+`recover` and `compact` operations; do not call `CompactionManager` from the
+runtime. Without a strategy nothing is compacted.
 
 Plugins inherit the small `Plugin` base and declare Python tools as `@tool` methods.
 Schema-defined remote tools use `ToolRegistry.register_external()` as an explicit

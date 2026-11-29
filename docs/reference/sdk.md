@@ -271,7 +271,7 @@ context, system prompt, approvals and loop, followed by `plugins`.
 | model | Harnessed Model or provider:model string; wrap native models with PydanticAIModel |
 | instructions | Application instructions as text or a SystemPrompt, followed by the selected plugins' instructions. |
 | approvals | Application approval rules, defaulting to allow |
-| context | Context window, tool output character limit and optional history compaction. A summarization model name is resolved when the agent is built |
+| context | A `ContextStrategy`; defaults to `Context()` with the context window, tool output character limit and optional history compaction. A summarization model name is resolved when the agent is built |
 | plugins | Iterable of Plugin instances and nested lists or tuples, flattened in order |
 | loop | A `Loop`; defaults to `AgentLoop()` with step limits, tool execution and output retries |
 | plugin_validation | ERROR rejects unresolved plugins at session startup; WARN emits PluginDependencyWarning and retains them for later activation |
@@ -344,7 +344,8 @@ an explicit plugin list and mounts nothing else. Nested lists and tuples are
 flattened. A `Model` and a `SystemPrompt` are listed as they are, because they
 are values shared by every session and not plugins rebuilt per session. It has the `plugins`, `prompt`, `describe()`, `session()`, `run()` and
 `child_session()` members listed for `Agent`. Import `Harness`, `SystemPrompt`,
-`AgentLoop`, `Approvals`, `Context` and `Service` from `harnessed`.
+`AgentLoop`, `Approvals`, `Context`, `TokenEstimates`, `SkillTools` and `Service`
+from `harnessed`.
 
 | Slot | Plugin | Without it |
 | --- | --- | --- |
@@ -352,13 +353,25 @@ are values shared by every session and not plugins rebuilt per session. It has t
 | loop | A `Loop`, such as `AgentLoop(...)` | `ConfigError` when the harness is built |
 | prompt | A `SystemPrompt`; the prompt renderer mounts at its position | The renderer mounts first and renders the plugins' instructions and skills alone |
 | approvals | `Approvals(...)` | Every tool runs |
-| context | `Context(...)` | No input budget or compaction; tool output is limited to 32,000 characters |
+| context | A `ContextStrategy`, such as `Context(...)` | No input budget; nothing is compacted and `session.compact()` returns `None`; tool output is limited to 32,000 characters |
+| skill_tools | `SkillTools()` | The model cannot load skills. Listing a plugin that brings skills raises `ConfigError` when the harness is built, and mounting one raises it from `session.mount()` |
 
 A slot holds one plugin; a second raises `PluginConflict`. A harness resolves no
-model names: pass `Model` instances, including `Compaction(llm=model)`. The session
-log, tool registry, system prompt store, token counter and skill tools are not
-plugins in the list. They are the vocabulary plugins build on; `describe().fixed`
-names them, and `Service(TokenCounter, value)` replaces the token counter.
+model names: pass `Model` instances, including `Compaction(llm=model)`.
+
+`TokenEstimates()` provides the session's `TokenCounter`: local estimates that
+each reported input token count calibrates. It claims no slot. `Context`,
+`Spill` and `Rules` need a token counter, so a session that lists one of them
+without a counter fails to open with `PluginDependencyError`.
+`Service(TokenCounter, value)` provides another counter and, listed after
+`TokenEstimates()`, replaces it. `ContextMeter` measures with the same counter
+and raises `MissingService` from `measure()` without one; a plugin that
+measures in every composition also declares `needs(TokenCounter)`.
+
+`Agent` lists `TokenEstimates()` before the context policy and `SkillTools()`
+after the loop. The session log, tool registry and system prompt store are not
+plugins in the list. They are the vocabulary plugins build on, and
+`describe().fixed` names the services mounted before the list.
 
 `Agent` imports public names only, so an application can write its own shorthand
 over `Harness`.
@@ -386,6 +399,20 @@ See [writing a loop](../guides/plugins.md#write-your-own-loop).
 
 `StepSettings(tool_timeout_seconds=..., max_parallel_tools=..., on_max_tokens=...,
 output_retries=..., error_formatter=...)` is keyword-only and immutable.
+
+### Context strategy
+
+A `ContextStrategy` is the plugin in the `context` slot. Import it from
+`harnessed`. The session asks the strategy in its scope at the three points
+below. Each operation defaults to doing nothing, and `Context` implements them
+with history compaction. See
+[replacing the context strategy](../guides/compaction.md#replace-the-context-strategy).
+
+| Member | Behavior |
+| --- | --- |
+| `await strategy.prepare(request, model=...)` | Return the `ModelRequest` to send for a step |
+| `await strategy.recover(request, model=...)` | Called after the provider rejected a request as too long. `True` retries the turn once with a new step; `False` re-raises `ContextLengthExceeded` |
+| `await strategy.compact(request, model=...)` | Called for `session.compact()`; returns the recorded `CompactionAppliedEvent` or `None` |
 
 ## Composition
 
@@ -612,7 +639,7 @@ Each name has one import home:
 | `harnessed.events` | Durable and transient event records |
 | `harnessed.models` | Messages, tool results and model values |
 | `harnessed.sessions` | `SessionContext`, `SessionValue` and conversation state |
-| `harnessed.skills` | `SkillCatalog` and its entries, `SkillDirectory` and `LoadedSkill`. The tools' selectors are on `harnessed.skills.tools.SkillTools` |
+| `harnessed.skills` | `SkillCatalog` and its entries, `SkillDirectory` and `LoadedSkill`. The tools' selectors are on `SkillTools` from `harnessed` |
 | `harnessed.sessions.log` | `SessionLog`, which stays in its own module because the event vocabulary must load without it |
 | `harnessed.kernel` | The container and the bases for custom hook types: `Scope`, `Key`, `Waterfall`, `Bail`, `Emit` |
 
@@ -797,7 +824,8 @@ Reuse the same immutable state for independent continuations. See
 `ContextMeter` from `harnessed.context` is a session service. Plugins declare
 `needs(ContextMeter)` and call `await meter.measure(request)` to get the
 `ContextState` (input tokens, reserved output, effective window, turns since
-compaction, `ratio`) that compaction triggers receive.
+compaction, `ratio`) that compaction triggers receive. It counts with the
+session's `TokenCounter`.
 
 `Context(compaction=Compaction(...))` enables summarization. `Compaction` accepts these keyword arguments:
 

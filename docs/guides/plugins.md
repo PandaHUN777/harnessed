@@ -99,8 +99,14 @@ The `model`, `prompt`, `approvals`, `context` and `loop` slots each hold one
 plugin. List the model and the `SystemPrompt` as they are: both are values
 shared by every session, so the harness publishes them instead of rebuilding
 them per session like a plugin. A harness requires only a loop. Without a
-`SystemPrompt` it renders the plugins' instructions alone. Leaving out `Approvals` runs every tool, and leaving
-out `Context` keeps only the default tool output limit. See the
+`SystemPrompt` it renders the plugins' instructions alone. Leaving out `Approvals` runs every tool. Leaving
+out `Context` keeps only the default tool output limit and compacts nothing.
+
+`Agent` lists two more plugins. `TokenEstimates()` provides the token counter
+that `Context`, `Spill` and `Rules` need, and `SkillTools()` fills the
+`skill_tools` slot with the tools that load skills. Add them to a harness that
+lists such plugins or plugins with skills; it reports a missing one when it is
+built or when a session opens. See the
 [SDK reference](../reference/sdk.md#harness).
 
 ### Write your own loop

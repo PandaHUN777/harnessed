@@ -11,14 +11,16 @@ from harnessed import (
     Plugin,
     Service,
     SystemPrompt,
+    TokenEstimates,
     tool,
 )
-from harnessed.context import TokenCounter
+from harnessed.context import ContextMeter, TokenCounter
 from harnessed.context.budget import ContextBudget
 from harnessed.context.tokens import ApproximateTokenCounter
 from harnessed.context.tool_output_limit import ToolOutputLimit
-from harnessed.errors import ConfigError, PluginConflict
-from harnessed.models import Model, ToolStatus
+from harnessed.errors import ConfigError, PluginConflict, PluginDependencyError
+from harnessed.kernel import MissingService
+from harnessed.models import Model, ModelRequest, ToolStatus
 from harnessed.prompts import SystemPromptStore
 from harnessed.testing import ScriptedModel, call
 from harnessed.tools import ToolRegistry
@@ -112,14 +114,38 @@ def test_core_slots_reject_a_second_plugin():
         Harness(AgentLoop(), SystemPrompt("one"), SystemPrompt("two"))
 
 
-def test_the_description_lists_the_fixed_services_and_their_replacement():
-    counter = ApproximateTokenCounter()
-    described = Harness(_scripted(), AgentLoop(), Service(TokenCounter, counter)).describe()
-    services, skill_tools = described.fixed
-    assert services.provides == (ToolRegistry, SystemPromptStore, TokenCounter)
-    assert skill_tools.name == "SkillTools"
+def test_the_description_lists_the_fixed_services_apart_from_the_plugins():
+    described = Harness(_scripted(), AgentLoop(), TokenEstimates()).describe()
+    (services,) = described.fixed
+    assert services.provides == (ToolRegistry, SystemPromptStore)
     assert described.plugins[-1].provides == (TokenCounter,)
     assert "Fixed\n  RuntimeServices" in str(described)
+
+
+async def test_a_counter_listed_after_the_estimates_replaces_them():
+    counter = ApproximateTokenCounter()
+    agent = Agent(model=_scripted(), plugins=[Service(TokenCounter, counter)])
+    assert [plugin.provides for plugin in agent.describe().plugins].count((TokenCounter,)) == 2
+    async with agent.session() as session:
+        assert session.scope[TokenCounter] is counter
+
+
+async def test_a_harness_without_a_token_counter_cannot_mount_a_plugin_that_needs_one():
+    with pytest.raises(PluginDependencyError, match="Context requires TokenCounter"):
+        async with Harness(_scripted(), AgentLoop(), Context()).session():
+            pytest.fail("A context policy must not start without a token counter")
+    # The counter may be listed after the plugin that needs it.
+    async with Harness(_scripted(), AgentLoop(), Context(), TokenEstimates()).session() as session:
+        assert TokenCounter in session.scope
+
+
+async def test_a_harness_runs_without_a_token_counter():
+    async with Harness(_scripted("done"), AgentLoop()).session() as session:
+        result = await session.run("hello")
+        assert TokenCounter not in session.scope
+        with pytest.raises(MissingService, match="TokenCounter"):
+            await session.scope[ContextMeter].measure(ModelRequest(session.messages))
+    assert result.text == "done"
 
 
 def test_the_description_names_the_model_and_the_loop():
@@ -168,7 +194,7 @@ async def test_a_session_without_a_model_plugin_does_not_open():
 async def test_a_harness_needs_a_summarization_model_instead_of_its_name():
     named = Context(compaction=Compaction(llm="test"))
     with pytest.raises(ConfigError, match="names a model"):
-        async with Harness(_scripted(), AgentLoop(), named).session():
+        async with Harness(_scripted(), AgentLoop(), TokenEstimates(), named).session():
             pytest.fail("A model name must not reach a harness session")
 
 

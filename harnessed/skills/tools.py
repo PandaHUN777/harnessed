@@ -15,7 +15,7 @@ from harnessed.sessions.log import SessionLog
 from harnessed.tools import ToolError, tool
 
 from .files import read_resource, read_skill, skill_files
-from .registry import SkillCatalog
+from .registry import SKILL_TOOLS, SkillCatalog
 from .values import LoadedSkill, SkillEntry, SkillName
 
 
@@ -29,8 +29,12 @@ class _Loaded(BaseModel):
     instructions: str
 
 
-class SkillTools(Plugin):
-    """Load instructions and resources from the current session's skill catalog."""
+class SkillTools(Plugin, slot="skill_tools", provides=SKILL_TOOLS):
+    """Let the model load the instructions and resources of the session's skills.
+
+    ``Agent`` lists it. A harness lists it next to the plugins that bring skills;
+    its tools stay hidden while the catalog is empty.
+    """
 
     _catalog = needs(SkillCatalog)
     _log = needs(SessionLog)

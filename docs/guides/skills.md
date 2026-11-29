@@ -120,11 +120,26 @@ within the selected directory; absolute paths, traversal and escaping symlinks
 are rejected. Scripts remain resource files; executing them requires a separately
 configured tool such as Shell and its approval policy.
 
-Both tools are registered at session startup and appear in model requests while
-the live catalog contains skills. Runtime mounts add and remove entries that the
-tools resolve on each call. The tools are read-only with `output_limit=None`.
-Use `SkillTools.load_skill` and `SkillTools.read_skill_file` from
-`harnessed.skills.tools` in policies, including before the first skill is mounted.
+Both tools belong to the `SkillTools` plugin in the `skill_tools` slot, which
+`Agent` lists for you. They are registered at session startup and appear in
+model requests while the live catalog contains skills. Runtime mounts add and
+remove entries that the tools resolve on each call. The tools are read-only
+with `output_limit=None`. Import `SkillTools` from `harnessed` and use
+`SkillTools.load_skill` and `SkillTools.read_skill_file` in policies, including
+before the first skill is mounted.
+
+A `Harness` lists the plugin itself:
+
+```python
+from harnessed import AgentLoop, Harness, SkillTools
+
+harness = Harness(model, AgentLoop(), SkillTools(), Hue())
+```
+
+Without `SkillTools()` the model could not load a skill it reads about, so a
+harness that lists a plugin with skills raises `ConfigError` when it is built,
+and `session.mount()` raises it for a plugin mounted later. List `SkillTools()`,
+or keep the plugin's tools and drop its skills with `plugin.without_skills()`.
 
 ## Inspect and retain
 

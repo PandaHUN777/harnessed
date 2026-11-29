@@ -37,8 +37,9 @@ class Harness:
 
     The model, the system prompt, the loop, approvals and the context policy
     fill the ``model``, ``prompt``, ``loop``, ``approvals`` and ``context``
-    slots. Only a loop is required. Without approvals every tool runs, and
-    without a context policy only the default tool output limit applies.
+    slots. Only a loop is required. Without approvals every tool runs. Without
+    a context strategy requests are sent as they are, nothing is compacted and
+    only the default tool output limit applies.
     ``Agent`` builds this list from keyword arguments.
 
     A ``Model`` and a ``SystemPrompt`` are values shared by every session rather
@@ -47,10 +48,14 @@ class Harness:
     renderer where the ``SystemPrompt`` stands. Without one the renderer mounts
     first and renders the plugins' instructions alone.
 
+    ``TokenEstimates()`` provides the token counter that ``Context`` and other
+    plugins need, and ``SkillTools()`` the tools that load the skills plugins
+    bring. Plugins that bring skills require it.
+
     Nested lists and tuples are flattened in the supplied order. The session
-    log, tool registry, system prompt store, token counter and skill tools are
-    the fixed vocabulary plugins build on. Each opened session owns its runtime and plugin
-    lifetimes, and the caller receives and owns the conversation state.
+    log, tool registry and system prompt store are the fixed vocabulary plugins
+    build on. Each opened session owns its runtime and plugin lifetimes, and the
+    caller receives and owns the conversation state.
     """
 
     def __init__(
@@ -67,8 +72,7 @@ class Harness:
             listed = (renderer, *listed)
         self.plugins = listed
         self._fixed = (RuntimeServices(),)
-        # The opener mounts the skill tools once the session log exists.
-        self._description = compose_plugins(self.plugins, fixed=(*self._fixed, SkillTools()))
+        self._description = compose_plugins(self.plugins, fixed=self._fixed)
         if not any(isinstance(plugin, Loop) for plugin in self.plugins):
             raise ConfigError("No Loop fills the 'loop' slot; add AgentLoop() or use Agent(...)")
         contributions = [plugin.prompt_contribution() for plugin in self.plugins]
@@ -78,6 +82,7 @@ class Harness:
             if (contribution := plugin.skill_contribution()) is not None
         )
         if self._skills:
+            self._require_skill_tools()
             contributions.append(skill_prompt(self._skills))
         self.prompt = PromptComposition(renderer.document, contributions)
         self._events = EventRegistry(chain.from_iterable(map(plugin_events, self.plugins)))
@@ -166,6 +171,17 @@ class Harness:
         """Run one task in a new session."""
         async with self.session(state=state) as session:
             return await session.run(content, output=output, **options)
+
+    def _require_skill_tools(self) -> None:
+        # A plugin whose configuration selects no skill source asks for nothing.
+        bringing = [contribution.plugin for contribution in self._skills if contribution.sources]
+        if not bringing or any(isinstance(plugin, SkillTools) for plugin in self.plugins):
+            return
+        names = ", ".join(bringing)
+        raise ConfigError(
+            f"{names} bring skills, but no SkillTools() is listed to load them; "
+            "add SkillTools(), use Agent(...) or drop the skills with .without_skills()"
+        )
 
     @asynccontextmanager
     async def _open_session(

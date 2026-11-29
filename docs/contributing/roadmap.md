@@ -92,13 +92,14 @@ Candidates:
 ## Composition follow-ups
 
 `Harness` takes an explicit plugin list, and `Agent` is a shorthand over it. The
-model, system prompt, approvals, context policy and loop fill slots. A `Loop`
+model, system prompt, approvals, context strategy and loop fill slots. A `Loop`
 decides the steps of a turn through `ActiveTurn`, and the step itself stays
-with the engine. One slot is not yet replaceable by an independent
-implementation. Candidates:
+with the engine. A `ContextStrategy` shapes requests and answers overflows.
+Candidates:
 
-- A context strategy contract. `Context` publishes settings; compaction and
-  metering are still built by the session.
+- Recording a summary from a custom context strategy. Only `Context` writes
+  `CompactionAppliedEvent` records today, through a compaction engine that is
+  not a public building block.
 - Loops that replace the step, for example to call several models in one step.
   Today a loop chooses the steps and the engine runs each one.
 
@@ -142,9 +143,9 @@ question and the turn ends, so the user answers in the next run.
 - Applications compose their own agents from plugins. There are no built-in
   presets, legacy facade aliases or native provider clients to restore.
 - `Agent` adds no capability to `Harness`: each argument places one plugin, and
-  `agent.describe()` lists all of them. The session log, tool registry, system
-  prompt store, token counter and skill tools are the fixed vocabulary and are
-  not listed.
+  `agent.describe()` lists all of them, including the token counter and the
+  skill tools. The session log, tool registry and system prompt store are the
+  fixed vocabulary and are not listed.
 - SDK failures, including `ToolNameConflict` and `ContextBudgetExceeded`, derive
   from `HarnessedError` and are importable from `harnessed.errors`.
 - Provider context windows come from native profile metadata or explicit

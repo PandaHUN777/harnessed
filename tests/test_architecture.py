@@ -205,6 +205,7 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
         "AutoReview",
         "Compaction",
         "Context",
+        "ContextStrategy",
         "Decision",
         "File",
         "FinalStepPolicy",
@@ -223,8 +224,10 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
         "Session",
         "Skill",
         "SkillSource",
+        "SkillTools",
         "StepSettings",
         "SystemPrompt",
+        "TokenEstimates",
         "ToolContext",
         "ToolError",
         "events",
@@ -270,6 +273,22 @@ def test_the_built_in_loop_drives_turns_through_the_loop_contract_only():
         if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("harnessed.runtime")
     }
     assert runtime == set()
+
+
+def test_the_runtime_reduces_history_through_the_context_strategy_only():
+    """Without a context strategy nothing compacts; the session only offers the engine."""
+    users = [
+        path.name
+        for path in (PACKAGE / "runtime").glob("*.py")
+        if "CompactionManager" in path.read_text(encoding="utf-8")
+    ]
+    assert users == ["session.py"]
+    session = (PACKAGE / "runtime" / "session.py").read_text(encoding="utf-8")
+    mentions = [line.strip() for line in session.splitlines() if "CompactionManager" in line]
+    assert mentions == [
+        "from harnessed.context.compaction import CompactionManager",
+        "scope.provide(CompactionManager, CompactionManager(scope, session))",
+    ]
 
 
 def test_kernel_scope_has_one_canonical_public_name():
