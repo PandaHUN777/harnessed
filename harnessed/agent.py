@@ -1,7 +1,7 @@
 from collections.abc import Iterable, Sequence
 
 from harnessed.approvals import Approvals
-from harnessed.context import Context, ContextStrategy
+from harnessed.context import Context, ContextStrategy, TokenEstimates
 from harnessed.errors import ConfigError
 from harnessed.models import Model
 from harnessed.models.pydantic_ai import PydanticAIModel
@@ -11,6 +11,7 @@ from harnessed.runtime.composition import PluginValidation
 from harnessed.runtime.harness import Harness
 from harnessed.runtime.loop import Loop
 from harnessed.runtime.plugin import Plugin
+from harnessed.skills.tools import SkillTools
 
 # A covariant sequence lets lists of concrete plugin types be nested.
 type _PluginEntry = Plugin | Sequence[_PluginEntry]
@@ -21,9 +22,10 @@ class Agent(Harness):
 
     Each argument places one entry: ``model`` fills the ``model`` slot,
     ``instructions`` the ``prompt`` slot, and ``approvals``, ``context`` and
-    ``loop`` their own. They mount in that order, before ``plugins``, and model
-    names are resolved through PydanticAI. ``agent.plugins`` and
-    ``agent.describe()`` show the resulting list.
+    ``loop`` their own. An agent also lists ``TokenEstimates()`` for the token
+    counter and ``SkillTools()`` in the ``skill_tools`` slot. All of them mount
+    before ``plugins``, and model names are resolved through PydanticAI.
+    ``agent.plugins`` and ``agent.describe()`` show the resulting list.
     """
 
     def __init__(
@@ -60,7 +62,9 @@ class Agent(Harness):
         core: list[Plugin | Model | SystemPrompt] = []
         if self.model is not None:
             core.append(self.model)
-        core.extend((_with_resolved_models(self.context), document, self.approvals, loop))
+        # The counter precedes the context policy that needs it, which keeps the mount order.
+        core.extend((TokenEstimates(), _with_resolved_models(self.context), document))
+        core.extend((self.approvals, loop, SkillTools()))
         super().__init__(*core, *plugins, plugin_validation=plugin_validation)
 
 

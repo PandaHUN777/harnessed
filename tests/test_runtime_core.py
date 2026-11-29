@@ -11,6 +11,8 @@ from harnessed import (
     Decision,
     Plugin,
     Service,
+    SkillTools,
+    TokenEstimates,
     tool,
 )
 from harnessed.context import TokenCounter
@@ -31,14 +33,16 @@ def test_agent_arguments_expand_into_the_listed_plugins():
     app = Agent(model=ScriptedModel([]), loop=loop, approvals=approvals, context=context)
     assert [type(value) for value in app.plugins] == [
         Service,
+        TokenEstimates,
         Context,
         PromptRenderer,
         Approvals,
         AgentLoop,
+        SkillTools,
     ]
-    assert (app.plugins[1], app.plugins[3], app.plugins[4]) == (context, approvals, loop)
+    assert (app.plugins[2], app.plugins[4], app.plugins[5]) == (context, approvals, loop)
     slots = [plugin.slot for plugin in app.describe().plugins]
-    assert slots == ["model", "context", "prompt", "approvals", "loop"]
+    assert slots == ["model", None, "context", "prompt", "approvals", "loop", "skill_tools"]
     assert app.approvals is approvals
     assert app.loop is loop
     assert loop.max_steps == 9

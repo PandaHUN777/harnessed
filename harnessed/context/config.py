@@ -24,6 +24,7 @@ from .compaction import (
 )
 from .meter import ContextState
 from .strategy import ContextStrategy
+from .tokens import TokenCounter
 from .tool_output_limit import ToolOutputLimit
 
 _DEFAULT_RATIO = 0.8
@@ -170,8 +171,12 @@ class ContextConfig(PluginConfig):
 _DEFAULT_CONTEXT = ContextConfig()
 
 
-class Context(ContextStrategy[ContextConfig]):
-    """Bound model input and individual tool results. Summarize history when configured."""
+class Context(ContextStrategy[ContextConfig], needs=(TokenCounter,)):
+    """Bound model input and individual tool results. Summarize history when configured.
+
+    Budgets are measured with the session's ``TokenCounter``, which ``TokenEstimates``
+    provides.
+    """
 
     def __init__(
         self,

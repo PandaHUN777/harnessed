@@ -101,8 +101,10 @@ its arguments into that list and imports public names only, which
 a plugin in a slot; do not install services from `Agent`. The model, system
 prompt, approvals, context policy and loop fill the `model`, `prompt`,
 `approvals`, `context` and `loop` slots. A harness lists `Model` and
-`SystemPrompt` values as they are and mounts their plugins itself. The session log, tool registry, system
-prompt store, token counter and skill tools are the fixed vocabulary; keep them out of the list.
+`SystemPrompt` values as they are and mounts their plugins itself. The session log, tool registry and
+system prompt store are the fixed vocabulary; keep them out of the list. The token counter and the skill
+tools are listed plugins that `Agent` places: `TokenEstimates` and `SkillTools` in the `skill_tools`
+slot. Declare `needs(TokenCounter)` on a plugin that counts tokens instead of reading the counter lazily.
 
 A loop subclasses `Loop` and drives a turn through `ActiveTurn` alone. `AgentLoop`
 uses no other runtime module, which `tests/test_architecture.py` checks. Add what

@@ -103,7 +103,9 @@ is no fixed 2,048-token default. If no finite bound is available, `ConfigError`
 requests an explicit ceiling. Token measurements use the session counter and
 one calibration snapshot throughout an operation. The default counter estimates
 UTF-8 bytes / 4 and calibrates from reported provider usage. Supply a tokenizer
-through `Service(TokenCounter, counter)` when available.
+through `Service(TokenCounter, counter)` when available. `Agent` lists the
+default counter as `TokenEstimates()`; a `Harness` that lists `Context` lists a
+counter too.
 
 `target_ratio` or `target_tokens` optionally sets an upper bound for the **entire
 input request after compaction**, including fixed instructions and tool/output
