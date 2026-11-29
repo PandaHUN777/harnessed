@@ -88,8 +88,8 @@ class Extensions(Plugin[ExtensionsConfig], slot="extensions"):
 
     Each ``<name>.py`` defines one ``Plugin``. A loaded extension is mounted like
     any other plugin: its tools reach the next model request and its instructions
-    join the system prompt, so loading and unloading each rebuild a provider's
-    prompt cache. Extension code runs in this process with the application's
+    join the system prompt, which can affect provider prompt caching.
+    Extension code runs in this process with the application's
     privileges; gate ``ExtensionAction.LOAD`` with approvals where that matters.
     """
 

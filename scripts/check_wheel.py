@@ -111,8 +111,9 @@ async def main():
     configured = Agent(plugins=[selected], loop=AgentLoop(max_steps=4))
     description = configured.describe()
     assert isinstance(description, CompositionDescription)
-    assert configured.plugins == (selected,)
-    assert description.plugins[0].slot == 'wheel.guidance'
+    assert configured.plugins[-1] is selected
+    assert description.plugins[-1].slot == 'wheel.guidance'
+    assert description.loop is not None and 'max_steps=4' in description.loop
     assert await configured.prompt.render() == 'Plugin guidance.'
     try:
         Agent(plugins=[Guidance(), Guidance()])

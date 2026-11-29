@@ -48,8 +48,8 @@ class Harness:
     first and renders the plugins' instructions alone.
 
     Nested lists and tuples are flattened in the supplied order. The session
-    log, tool registry, system prompt store and token counter are the fixed
-    vocabulary plugins build on. Each opened session owns its runtime and plugin
+    log, tool registry, system prompt store, token counter and skill tools are
+    the fixed vocabulary plugins build on. Each opened session owns its runtime and plugin
     lifetimes, and the caller receives and owns the conversation state.
     """
 
@@ -67,7 +67,8 @@ class Harness:
             listed = (renderer, *listed)
         self.plugins = listed
         self._fixed = (RuntimeServices(),)
-        self._description = compose_plugins(self.plugins, fixed=self._fixed)
+        # The opener mounts the skill tools once the session log exists.
+        self._description = compose_plugins(self.plugins, fixed=(*self._fixed, SkillTools()))
         if not any(isinstance(plugin, Loop) for plugin in self.plugins):
             raise ConfigError("No Loop fills the 'loop' slot; add AgentLoop() or use Agent(...)")
         contributions = [plugin.prompt_contribution() for plugin in self.plugins]
@@ -190,7 +191,7 @@ class Harness:
             # A context policy in the list publishes its own limit over this default.
             scope.provide(ToolOutputLimit, ToolOutputLimit())
             scope.provide(PromptComposition, self.prompt)
-            skills = SkillRegistry(scope, tools=SkillTools(), configured=self._skills)
+            skills = SkillRegistry(configured=self._skills)
             scope.provide(SkillRegistry, skills)
             scope.provide(SkillCatalog, skills)
             await scope.install(self._fixed, settle=True)

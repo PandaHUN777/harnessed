@@ -102,7 +102,7 @@ a plugin in a slot; do not install services from `Agent`. The model, system
 prompt, approvals, context policy and loop fill the `model`, `prompt`,
 `approvals`, `context` and `loop` slots. A harness lists `Model` and
 `SystemPrompt` values as they are and mounts their plugins itself. The session log, tool registry, system
-prompt store and token counter are the fixed vocabulary; keep them out of the list.
+prompt store, token counter and skill tools are the fixed vocabulary; keep them out of the list.
 
 A loop subclasses `Loop` and drives a turn through `ActiveTurn` alone. `AgentLoop`
 uses no other runtime module, which `tests/test_architecture.py` checks. Add what

@@ -9,6 +9,59 @@ Version-specific breaking changes and upgrade instructions are recorded below.
 
 ### Added
 
+- `Harness(*plugins)` opens sessions from an explicit plugin list and mounts
+  nothing else. A `Model` and a `SystemPrompt` are listed as they are. `Agent`
+  is now a shorthand over it that places one plugin per argument, and it uses
+  public names only. See the
+  [SDK reference](docs/reference/sdk.md#harness).
+- `Loop` is the contract of the `loop` slot. A subclass implements
+  `run_turn(turn)` and drives the turn through `ActiveTurn`: `start()`, `step()`,
+  `may_stop()` and `end()`. `StepSettings` configures tool execution and output
+  retries of its steps. `AgentLoop` is written against the same contract. See
+  [writing a loop](docs/guides/plugins.md#write-your-own-loop).
+- `session.mount(loop)` replaces the loop for the following turns until it is
+  unmounted.
+- `Compaction.with_llm(model)` returns a copy that summarizes with another model.
+- `agent.describe().fixed` names the services mounted before the listed plugins:
+  the tool registry, the system prompt store, the token counter and the skill
+  tools.
+- `session.mount(Approvals(...))` replaces the approval policy until it is
+  unmounted. Approval requests that are already waiting keep their settings.
+
+### Changed
+
+- **Breaking:** `Approvals`, `Context` and `AgentLoop` are plugins in the
+  `approvals`, `context` and `loop` slots. The model fills the `model` slot and
+  the instructions fill the `prompt` slot. `agent.plugins` and
+  `agent.describe()` now start with the plugins placed for `model=`, `context=`,
+  `instructions=`, `approvals=` and `loop=`.
+  `CompositionDescription.loop` is `None` while the slot is empty.
+- **Breaking:** `Context` is no longer a dataclass. Its arguments are
+  keyword-only, and `dataclasses.replace()` no longer applies to it.
+- **Breaking:** listing a second `Approvals`, `Context` or `AgentLoop` in
+  `plugins=` raises `PluginConflict` instead of `TypeError`.
+- `Agent(plugins=[Service(Model, model)])` selects the model. Passing `model=` as
+  well raises `PluginConflict`.
+- `Agent(loop=...)` accepts any `Loop`, and `agent.loop` is typed as `Loop`.
+- A `Context` mounted with `session.mount()` now also applies its tool output
+  limit, from the next tool call until it is unmounted.
+- `Compaction(llm="provider:model")` is resolved when the agent is built instead
+  of when a session opens. One summarization model instance serves every session
+  of that agent, like the main model.
+
+### Upgrade from 0.30.0
+
+Code that reads `agent.plugins` or `agent.describe().plugins` now also sees the
+plugins `Agent` places for its other arguments. Skip the first
+`len(Agent().plugins)` entries, plus one when `model=` is set, to get the
+`plugins=` list. Construct `Context(...)` with keyword arguments. Typed code
+that reads `AgentLoop` settings from `agent.loop` keeps its own reference to the
+`AgentLoop` it passed.
+
+## 0.30.0 (2026-11-29)
+
+### Added
+
 - `harnessed.experimental` holds features outside the compatibility policy. Its
   names may change or be removed in any release.
 - `Extensions(directory)` in `harnessed.experimental` lets an agent write a plugin
@@ -24,41 +77,28 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   of them. Skills follow their plugin: a runtime mount adds them and an unmount
   removes them. See the [skills guide](docs/guides/skills.md).
 - `SkillEntry.plugin` names the plugin contributing a skill.
-- `Harness(*plugins)` opens sessions from an explicit plugin list and mounts
-  nothing else. A `Model` and a `SystemPrompt` are listed as they are. `Agent` is now a shorthand over it that places one plugin per
-  argument, and it uses public names only. See the
-  [SDK reference](docs/reference/sdk.md#harness).
-- `Loop` is the contract of the `loop` slot. A subclass implements
-  `run_turn(turn)` and drives the turn through `ActiveTurn`: `start()`, `step()`,
-  `may_stop()` and `end()`. `StepSettings` configures tool execution and output
-  retries of its steps. `AgentLoop` is written against the same contract. See
-  [writing a loop](docs/guides/plugins.md#write-your-own-loop).
-- `session.mount(loop)` replaces the loop for the following turns until it is
-  unmounted.
-- `Compaction.with_llm(model)` returns a copy that summarizes with another model.
-- `agent.describe().fixed` names the services mounted before the listed plugins:
-  the tool registry, the system prompt store and the token counter.
-- `session.mount(Approvals(...))` replaces the approval policy until it is
-  unmounted. Approval requests that are already waiting keep their settings.
+- Plugins can declare their own MCP servers with `Plugin.mcp_servers()`. Each
+  activation owns the connections and remote tools. See the
+  [MCP guide](docs/guides/mcp.md#bring-servers-with-a-plugin).
 
 ### Changed
 
 - Importing `harnessed.kernel` now initializes the SDK and loads Pydantic.
-  The SDK root exposes the same public names through direct imports.
+  The SDK root resolves its exports during import.
 - **Breaking:** a plugin mounted with `session.mount(plugin)` now adds its
   instructions to the system prompt, like a plugin listed when building the
   agent, and removes them when it is unmounted. Previously they were appended to
-  each model request as a user message. Each change is recorded as a
-  `SystemMessageEvent`, and a provider rebuilds its prompt cache after it.
+  each model request as a user message. A change in effective system text is
+  recorded as a `SystemMessageEvent` when the next step starts.
 - **Breaking:** `SectionDelivery` and the `section_delivery=` argument of
   `session.mount()` have been removed.
 - **Breaking:** `Skill` moved to `harnessed`, and `SkillCatalog`, `SkillEntry`,
   `SkillInfo` and `LoadedSkill` moved to `harnessed.skills`.
-- **Breaking:** the session provides `load_skill` and `read_skill_file` while a
-  plugin contributes skills. Their selectors moved from `Skills` to `SkillTools`
-  in `harnessed.skills.tools`, so they can no longer be excluded or configured on
-  a `Skills` recipe. `SkillCatalog` is available in every session.
-- **Breaking:** `skills` is a reserved method name on `Plugin` classes.
+- **Breaking:** the session registers `load_skill` and `read_skill_file` at startup
+  and offers both tools while the live `SkillCatalog` contains skills. Their
+  selectors moved from `Skills` to `SkillTools` in `harnessed.skills.tools`.
+  Policies can reference them before skills are mounted.
+- **Breaking:** `skills` and `mcp_servers` are reserved method names on `Plugin` classes.
 - `Skills` no longer claims a slot, so an agent can list several. Plugins that
   contribute the same skill name raise `PluginConflict`; within one plugin earlier
   sources still win.
@@ -66,23 +106,6 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   `without_instructions()` and `with_instructions()` on `Skills` no longer change it.
 - Loaded skill instructions are added to requests only while a plugin contributes
   that skill. Relative `Skills` folders resolve when the agent is built.
-- **Breaking:** `Approvals`, `Context` and `AgentLoop` are plugins in the
-  `approvals`, `context` and `loop` slots. The model fills the `model` slot and
-  the instructions fill the `prompt` slot. `agent.plugins` and `agent.describe()` now start with the plugins
-  placed for `model=`, `context=`, `instructions=`, `approvals=` and `loop=`.
-  `CompositionDescription.loop` is `None` while the slot is empty.
-- **Breaking:** `Context` is no longer a dataclass. Its arguments are
-  keyword-only, and `dataclasses.replace()` no longer applies to it.
-- **Breaking:** listing a second `Approvals`, `Context` or `AgentLoop` in
-  `plugins=` raises `PluginConflict` instead of `TypeError`.
-- `Agent(plugins=[Service(Model, model)])` selects the model. Passing `model=` as
-  well raises `PluginConflict`.
-- `Agent(loop=...)` accepts any `Loop`, and `agent.loop` is typed as `Loop`.
-- A `Context` mounted with `session.mount()` now also applies its tool output
-  limit, from the next tool call until it is unmounted.
-- `Compaction(llm="provider:model")` is resolved when the agent is built instead
-  of when a session opens. One summarization model instance serves every session
-  of that agent, like the main model.
 
 ### Upgrade from 0.29.1
 
@@ -93,17 +116,13 @@ the system prompt belongs in a `PrepareRequest` hook of the plugin.
 
 Import `Skill` from `harnessed` and the other skill types from `harnessed.skills`.
 Replace `Skills.load_skill` and `Skills.read_skill_file` selectors with those of
-`harnessed.skills.tools.SkillTools`. Deny `read_skill_file` with a tool policy where
-it was excluded with `without_tools()`, and use `without_skills()` where
-`without_instructions()` hid a `Skills` catalog. Rename methods, tools and class
-attributes called `skills` on your `Plugin` classes. Saved sessions need no migration.
-
-Code that reads `agent.plugins` or `agent.describe().plugins` now also sees the
-plugins `Agent` places for its other arguments. Skip the first
-`len(Agent().plugins)` entries, plus one when `model=` is set, to get the
-`plugins=` list. Construct `Context(...)` with keyword arguments. Typed code
-that reads `AgentLoop` settings from `agent.loop` keeps its own reference to the
-`AgentLoop` it passed.
+`harnessed.skills.tools.SkillTools`. Tool policies can block calls to
+`read_skill_file` while it remains visible. Remove any per-recipe skill tool
+overrides or exclusions and rename custom tools using the two reserved names.
+Use `without_skills()` where `without_instructions()` hid a `Skills` catalog.
+Rename methods and class attributes already called `skills` or `mcp_servers` on
+your `Plugin` classes. For a renamed tool, use `@tool(name=...)` to preserve its
+model-facing name. Saved sessions need no migration.
 
 ## 0.29.1 (2026-11-25)
 
@@ -1627,7 +1646,7 @@ for plugin in resolved.description.plugins:
 
 Run the renamed offline example with
 `uv run python -m examples.36_plugin_packs`.
-See [plugin packs](docs/guides/plugins.md#publish-library-defaults-with-pluginpack).
+See [plugin packs in 0.13.0](https://github.com/mathisarends/harnessed/blob/v0.13.0/docs/guides/plugins.md#publish-library-defaults-with-pluginpack).
 
 ## 0.12.0 (2026-11-04)
 
@@ -1695,7 +1714,7 @@ audit envelopes remain version **3**. No storage migration is required.
    cancels and drains its children. A restored parent marks unfinished children
    interrupted instead of replaying their tools.
 
-See [context](docs/guides/context.md#add-context-without-running-the-agent),
+See [additive context in 0.12.0](https://github.com/mathisarends/harnessed/blob/v0.12.0/docs/guides/context.md#add-context-without-running-the-agent),
 [subagents](docs/guides/subagents.md) and the
 [subagent guide](docs/guides/subagents.md).
 Run `uv run python -m examples.41_subagents` and
@@ -1796,7 +1815,7 @@ format **2**.
    and selected recipes' instruction contributions remain intact.
 
 See [sessions](docs/guides/sessions.md), [tracing](docs/guides/tracing.md) and
-[kit resolution](docs/guides/plugins.md#resolve-a-pack-into-flat-recipes).
+[kit resolution in 0.11.0](https://github.com/mathisarends/harnessed/blob/v0.11.0/docs/guides/plugins.md#resolve-a-kit-into-flat-recipes).
 Run `uv run python -m examples.38_session_store`,
 `uv run python -m examples.39_typed_session_store` and
 `uv run python -m examples.40_atomic_session_store` for offline persistence examples.
@@ -1922,7 +1941,7 @@ agent = Agent(instructions="Help with the workspace.", plugins=[workspace])
 ```
 
 See [prompt composition](docs/guides/context.md) and
-[kit composition](docs/guides/plugins.md#publish-library-defaults-with-pluginpack) for
+[kit composition in 0.10.0](https://github.com/mathisarends/harnessed/blob/v0.10.0/docs/guides/plugins.md#publish-library-defaults-with-kit) for
 provider timing, ordering and slot precedence.
 
 ## 0.9.0 (2026-11-01)

@@ -4,14 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from harnessed import Agent, Plugin, PluginConfig, Skill, SystemPrompt, needs, tool
+from harnessed import Agent, Approvals, Plugin, PluginConfig, Skill, SystemPrompt, needs, tool
 from harnessed.errors import ConfigError, PluginConflict, ToolNameConflict
 from harnessed.models import ToolCall, ToolStatus
 from harnessed.plugins import Skills
 from harnessed.prompts import PromptFormat
 from harnessed.skills import SkillCatalog, SkillDirectory
+from harnessed.skills.tools import SkillTools
 from harnessed.testing import ScriptedModel, call, mount_plugin
-from harnessed.tools import ToolRegistry
+from harnessed.tools import ToolAvailability, ToolRegistry
 
 SCENES = Skill(
     name="hue-scenes", description="Set the lights to a scene.", instructions="Dim before color."
@@ -89,10 +90,19 @@ async def test_skills_can_depend_on_the_plugin_configuration():
         assert names(session) == ["hue-scenes"]
 
 
-async def test_a_session_without_skills_has_no_skill_tools():
-    async with Agent(model=ScriptedModel([]), plugins=[Skills()]).session() as session:
+async def test_a_session_without_skills_can_configure_approval_for_the_reader():
+    model = ScriptedModel(
+        [call(SkillTools.read_skill_file, name="hue-scenes", path="notes.md"), "done"]
+    )
+    agent = Agent(model=model, approvals=Approvals(deny=[SkillTools.read_skill_file]))
+    async with agent.session() as session:
         assert tool_names(session) == set()
         assert session.scope[SkillCatalog].entries == ()
+        reader = session.tools.explain(SkillTools.read_skill_file)
+        assert reader.availability is ToolAvailability.DISABLED
+        async with session.mount(HueScenes()):
+            result = await session.run("Read the scene notes")
+            assert result.tool_calls[0][1].text == "Denied by policy"
 
 
 async def test_without_skills_excludes_named_or_all_skills():
@@ -205,7 +215,7 @@ async def test_a_runtime_mount_adds_and_removes_its_skills(format):
         assert names(session) == [] and tool_names(session) == set()
 
 
-async def test_skill_tools_stay_until_the_last_contributing_mount_is_closed():
+async def test_skill_tools_stay_visible_until_the_last_contributing_mount_is_closed():
     async with Agent(model=ScriptedModel([])).session() as session:
         first = await session.mount(Skills(SCENES))
         second = await session.mount(Skills(PAIRING))
@@ -240,21 +250,21 @@ async def test_a_conflicting_runtime_mount_leaves_nothing_behind():
         assert await session.prompt.render() == before
 
 
-async def test_skill_tools_that_clash_fail_the_session_or_roll_back_the_mount():
+async def test_session_skill_tool_names_are_reserved_without_any_skill_sources():
     class Loader(Plugin):
         @tool
         async def load_skill(self) -> str:
             """Load something else."""
             return "other"
 
-    agent = Agent(model=ScriptedModel([]), plugins=[Hue(), Loader()])
+    agent = Agent(model=ScriptedModel([]), plugins=[Loader()])
     with pytest.raises(ToolNameConflict, match="already registered by Loader"):
         async with agent.session():
             pass
-    async with Agent(model=ScriptedModel([]), plugins=[Loader()]).session() as session:
-        with pytest.raises(ToolNameConflict):
-            await session.mount(Hue())
-        assert names(session) == [] and tool_names(session) == {"load_skill"}
+    async with Agent(model=ScriptedModel([])).session() as session:
+        with pytest.raises(ToolNameConflict, match="already registered by SkillTools"):
+            await session.mount(Loader())
+        assert names(session) == [] and tool_names(session) == set()
 
 
 async def test_skills_follow_their_plugin_through_a_dependency_restart():

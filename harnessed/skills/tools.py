@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict
 
 from harnessed.errors import ConfigError
 from harnessed.events import ToolCallFinishedEvent, ToolCallRequestedEvent
-from harnessed.kernel import Next, PluginScope, hook, needs
+from harnessed.kernel import Inject, Next, PluginScope, hook, needs
 from harnessed.models import AssistantMessage, ModelRequest, ToolMessage, ToolStatus, UserMessage
 from harnessed.runtime.hooks import PrepareRequest, SessionAppended
 from harnessed.runtime.plugin import Plugin
@@ -19,6 +19,10 @@ from .registry import SkillCatalog
 from .values import LoadedSkill, SkillEntry, SkillName
 
 
+def _has_skills(catalog: Inject[SkillCatalog]) -> bool:
+    return bool(catalog.entries)
+
+
 class _Loaded(BaseModel):
     model_config = ConfigDict(strict=True)
     name: SkillName
@@ -26,7 +30,7 @@ class _Loaded(BaseModel):
 
 
 class SkillTools(Plugin):
-    """Load skills on demand. Sessions mount this while a plugin contributes skills."""
+    """Load instructions and resources from the current session's skill catalog."""
 
     _catalog = needs(SkillCatalog)
     _log = needs(SessionLog)
@@ -50,7 +54,7 @@ class SkillTools(Plugin):
     @hook(SessionAppended)
     async def recorded(self, event: SessionAppended) -> None:
         self._remember(event.event)
-        if isinstance(event.event, ToolCallFinishedEvent):
+        if isinstance(event.event, ToolCallFinishedEvent) and self._loaded:
             await self._retained.set(dict(self._loaded))
 
     @hook(PrepareRequest)
@@ -66,7 +70,7 @@ class SkillTools(Plugin):
             )
         return request
 
-    @tool(readonly=True, output_limit=None)
+    @tool(readonly=True, enabled=_has_skills, output_limit=None)
     async def load_skill(self, name: SkillName) -> LoadedSkill:
         """Load a skill's complete instructions, directory and resource file names."""
         entry = self._entry(name)
@@ -83,7 +87,7 @@ class SkillTools(Plugin):
         except (ConfigError, OSError, ValueError) as error:
             raise ToolError(str(error)) from error
 
-    @tool(readonly=True, output_limit=None)
+    @tool(readonly=True, enabled=_has_skills, output_limit=None)
     async def read_skill_file(self, name: SkillName, path: str) -> str:
         """Read a complete UTF-8 resource inside the named skill; never execute it."""
         entry = self._entry(name)

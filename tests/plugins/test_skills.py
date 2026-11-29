@@ -37,6 +37,24 @@ async def execute(session, tool_name, **arguments):
     return await session.scope[ToolRegistry].execute(ToolCall(tool_name, arguments))
 
 
+async def test_resource_reader_uses_the_current_catalog_after_runtime_mount(tmp_path):
+    root = folder(tmp_path)
+    (root / "reference.md").write_text("Use field names.", encoding="utf-8")
+    notes = Skill(name="notes", description="Write notes.", instructions="Be concise.")
+    agent = Agent(model=ScriptedModel([]), plugins=[Skills(notes)])
+    async with agent.session() as session:
+        reader = session.tools["read_skill_file"]
+        async with session.mount(Skills(tmp_path)):
+            result = await execute(
+                session, "read_skill_file", name="pdf-forms", path="reference.md"
+            )
+            assert result.status is ToolStatus.OK and result.text == "Use field names."
+            assert session.tools["read_skill_file"] == reader
+        result = await execute(session, "read_skill_file", name="pdf-forms", path="reference.md")
+        assert result.is_error and result.text == "Unknown skill: pdf-forms"
+        assert session.tools["read_skill_file"] == reader
+
+
 async def test_catalog_reads_only_frontmatter_once_per_session_and_loads_body_fresh(
     tmp_path, monkeypatch
 ):

@@ -1,5 +1,6 @@
 from typing import assert_type
 
+from harnessed import Plugin
 from harnessed.plugins.mcp import MCP, MCPTransport
 
 
@@ -15,6 +16,11 @@ def configure(transport: MCPTransport) -> list[MCP]:
 
 class CustomMCP(MCP):
     pass
+
+
+class ProjectDocs(Plugin):
+    def mcp_servers(self) -> tuple[MCP, ...]:
+        return (MCP.http("docs", url="https://example.com/mcp"),)
 
 
 assert_type(CustomMCP.http("custom", url="https://example.com/mcp"), CustomMCP)

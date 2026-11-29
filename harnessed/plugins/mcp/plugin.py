@@ -67,8 +67,6 @@ class MCP(Plugin[MCPConfig]):
     readonly status; configure trusted tools explicitly with readonly_tools.
     """
 
-    _check_enabled: BoundToolEnabled
-
     registry = needs(ToolRegistry)
 
     def __init__(
@@ -171,10 +169,16 @@ class MCP(Plugin[MCPConfig]):
         )
 
     async def setup(self, scope: PluginScope) -> None:
+        await self.register_mcp_tools(scope, self.registry)
+
+    async def register_mcp_tools(self, scope: PluginScope, registry: ToolRegistry) -> None:
+        """Open an independent connection whose tools share the contributing plugin's lifetime."""
         connection = Connection(self.transport, self.config.server_name)
+        check_enabled: BoundToolEnabled
 
         def install(registration: RegistrationState) -> Callable[[], Awaitable[None]]:
-            self._check_enabled = bind_enabled(self.enabled, self.setup, registration)
+            nonlocal check_enabled
+            check_enabled = bind_enabled(self.enabled, self.setup, registration)
             return connection.aclose
 
         scope.register(install)
@@ -199,7 +203,6 @@ class MCP(Plugin[MCPConfig]):
         requested = set(selected or ()) | set(self.config.readonly_tools) | self.actions.keys()
         if missing := requested - catalog.keys():
             raise ValueError(f"MCP server omitted configured tools: {sorted(missing)}")
-        registry = self.registry
         for name, tool in catalog.items():
             if selected is not None and name not in selected:
                 continue
@@ -223,7 +226,7 @@ class MCP(Plugin[MCPConfig]):
                     parallel=self.config.parallel,
                     readonly=name in self.config.readonly_tools,
                     action=self.actions.get(name),
-                    enabled=lambda: connection.active and self._check_enabled(scope),
+                    enabled=lambda: connection.active and check_enabled(scope),
                     presentation=_presentation(tool),
                 ),
             )
