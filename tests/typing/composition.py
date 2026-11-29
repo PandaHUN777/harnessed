@@ -1,6 +1,6 @@
 from typing import assert_type
 
-from harnessed import Agent, AgentLoop, Harness, Plugin
+from harnessed import Agent, AgentLoop, Harness, Loop, Plugin
 from harnessed.runtime.composition import CompositionDescription, PluginDescription
 from harnessed.testing import ScriptedModel
 
@@ -20,7 +20,7 @@ agent = Agent(
     loop=AgentLoop(max_steps=6),
 )
 assert_type(agent.plugins, tuple[Plugin, ...])
-assert_type(agent.loop, AgentLoop)
+assert_type(agent.loop, Loop)
 assert_type(agent.describe(), CompositionDescription)
 assert_type(agent.describe().plugins, tuple[PluginDescription, ...])
 assert_type(agent.describe().plugins[0].slot, str | None)

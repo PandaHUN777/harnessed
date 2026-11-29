@@ -9,6 +9,7 @@ from harnessed.prompts import SystemPrompt
 from harnessed.runtime.agent_loop import AgentLoop
 from harnessed.runtime.composition import PluginValidation
 from harnessed.runtime.harness import Harness
+from harnessed.runtime.loop import Loop
 from harnessed.runtime.plugin import Plugin
 
 # A covariant sequence lets lists of concrete plugin types be nested.
@@ -33,13 +34,13 @@ class Agent(Harness):
         approvals: Approvals | None = None,
         context: Context | None = None,
         plugins: Iterable[_PluginEntry] = (),
-        loop: AgentLoop | None = None,
+        loop: Loop | None = None,
         plugin_validation: PluginValidation = PluginValidation.ERROR,
     ) -> None:
         if loop is None:
             loop = AgentLoop()
-        if not isinstance(loop, AgentLoop):
-            raise ConfigError("loop must be an AgentLoop")
+        if not isinstance(loop, Loop):
+            raise ConfigError("loop must be a Loop such as AgentLoop")
         self.loop = loop
         self.model = _resolve_model(model)
         self.context = Context() if context is None else context

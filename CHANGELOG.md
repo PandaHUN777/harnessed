@@ -28,6 +28,13 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   nothing else. A `Model` and a `SystemPrompt` are listed as they are. `Agent` is now a shorthand over it that places one plugin per
   argument, and it uses public names only. See the
   [SDK reference](docs/reference/sdk.md#harness).
+- `Loop` is the contract of the `loop` slot. A subclass implements
+  `run_turn(turn)` and drives the turn through `ActiveTurn`: `start()`, `step()`,
+  `may_stop()` and `end()`. `StepSettings` configures tool execution and output
+  retries of its steps. `AgentLoop` is written against the same contract. See
+  [writing a loop](docs/guides/plugins.md#write-your-own-loop).
+- `session.mount(loop)` replaces the loop for the following turns until it is
+  unmounted.
 - `Compaction.with_llm(model)` returns a copy that summarizes with another model.
 - `agent.describe().fixed` names the services mounted before the listed plugins:
   the tool registry, the system prompt store and the token counter.
@@ -70,6 +77,9 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   `plugins=` raises `PluginConflict` instead of `TypeError`.
 - `Agent(plugins=[Service(Model, model)])` selects the model. Passing `model=` as
   well raises `PluginConflict`.
+- `Agent(loop=...)` accepts any `Loop`, and `agent.loop` is typed as `Loop`.
+- A `Context` mounted with `session.mount()` now also applies its tool output
+  limit, from the next tool call until it is unmounted.
 - `Compaction(llm="provider:model")` is resolved when the agent is built instead
   of when a session opens. One summarization model instance serves every session
   of that agent, like the main model.
@@ -91,7 +101,9 @@ attributes called `skills` on your `Plugin` classes. Saved sessions need no migr
 Code that reads `agent.plugins` or `agent.describe().plugins` now also sees the
 plugins `Agent` places for its other arguments. Skip the first
 `len(Agent().plugins)` entries, plus one when `model=` is set, to get the
-`plugins=` list. Construct `Context(...)` with keyword arguments.
+`plugins=` list. Construct `Context(...)` with keyword arguments. Typed code
+that reads `AgentLoop` settings from `agent.loop` keeps its own reference to the
+`AgentLoop` it passed.
 
 ## 0.29.1 (2026-11-25)
 

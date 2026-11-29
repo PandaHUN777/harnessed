@@ -104,6 +104,11 @@ prompt, approvals, context policy and loop fill the `model`, `prompt`,
 `SystemPrompt` values as they are and mounts their plugins itself. The session log, tool registry, system
 prompt store and token counter are the fixed vocabulary; keep them out of the list.
 
+A loop subclasses `Loop` and drives a turn through `ActiveTurn` alone. `AgentLoop`
+uses no other runtime module, which `tests/test_architecture.py` checks. Add what
+a loop needs as an `ActiveTurn` operation that writes the turn's records itself;
+do not hand a loop the session log. The session reads the loop once per turn.
+
 Plugins inherit the small `Plugin` base and declare Python tools as `@tool` methods.
 Schema-defined remote tools use `ToolRegistry.register_external()` as an explicit
 integration boundary, with validation in the owning integration.

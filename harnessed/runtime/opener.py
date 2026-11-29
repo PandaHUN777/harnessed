@@ -6,6 +6,7 @@ from harnessed.children.reports import ChildReports
 from harnessed.errors import ConfigError, SessionFormatError
 from harnessed.events import TurnStartedEvent
 from harnessed.kernel import PluginSpec, Scope
+from harnessed.models import Model
 from harnessed.models.assets import AssetStore, MemoryAssets
 from harnessed.output.contracts import OutputTypes
 from harnessed.sessions import SessionContext, SessionRecovery, SessionState, SessionStore
@@ -16,7 +17,6 @@ from harnessed.skills import SkillRegistry
 from harnessed.tools import ToolRegistry
 from harnessed.tracing import bind_tracer
 
-from .agent_loop import AgentLoop
 from .composition import PluginValidation, validate_plugins
 from .hooks import SessionOpened
 from .plugin import Service
@@ -72,10 +72,9 @@ async def open_session(
     if recovery is not None:
         await log.restore(recovery)
         _restore_output_schemas(scope[OutputTypes], log)
-    loop = scope.get(AgentLoop)
-    if loop is None:
-        raise ConfigError("The plugin in the 'loop' slot must provide AgentLoop")
-    runtime = loop.create(scope, log)
+    # Require a model before opening the runtime, without caching its metadata.
+    scope[Model]
+    runtime = Session(scope, log)
     try:
         await scope.install(
             [

@@ -273,7 +273,7 @@ context, system prompt, approvals and loop, followed by `plugins`.
 | approvals | Application approval rules, defaulting to allow |
 | context | Context window, tool output character limit and optional history compaction. A summarization model name is resolved when the agent is built |
 | plugins | Iterable of Plugin instances and nested lists or tuples, flattened in order |
-| loop | AgentLoop with step limits, tool execution and output retries; defaults to `AgentLoop()` |
+| loop | A `Loop`; defaults to `AgentLoop()` with step limits, tool execution and output retries |
 | plugin_validation | ERROR rejects unresolved plugins at session startup; WARN emits PluginDependencyWarning and retains them for later activation |
 | agent.plugins | Flat tuple of every plugin a session mounts: the ones placed for the other arguments, then `plugins` |
 | agent.model, agent.instructions, agent.approvals, agent.context, agent.loop | The values the agent was built from |
@@ -349,7 +349,7 @@ are values shared by every session and not plugins rebuilt per session. It has t
 | Slot | Plugin | Without it |
 | --- | --- | --- |
 | model | A `Model`, or `Service(Model, model)` | The session does not open |
-| loop | `AgentLoop(...)` | `ConfigError` when the harness is built |
+| loop | A `Loop`, such as `AgentLoop(...)` | `ConfigError` when the harness is built |
 | prompt | A `SystemPrompt`; the prompt renderer mounts at its position | The renderer mounts first and renders the plugins' instructions and skills alone |
 | approvals | `Approvals(...)` | Every tool runs |
 | context | `Context(...)` | No input budget or compaction; tool output is limited to 32,000 characters |
@@ -362,6 +362,30 @@ list. They are the vocabulary plugins build on; `describe().fixed` names them, a
 
 `Agent` imports public names only, so an application can write its own shorthand
 over `Harness`.
+
+### Loop
+
+A `Loop` is the plugin in the `loop` slot. Import `Loop`, `ActiveTurn` and
+`StepSettings` from `harnessed`. The session reads the loop at the start of each
+turn and calls `run_turn(turn)`. `AgentLoop` is written against this contract.
+See [writing a loop](../guides/plugins.md#write-your-own-loop).
+
+| Member | Behavior |
+| --- | --- |
+| `Loop.run_turn(turn)` | Start the turn, run its steps and record its end. Returning with the turn open raises `RuntimeError` and fails the run |
+| `Loop.step_settings` | The `StepSettings` of this loop's steps, read once per turn; defaults to those of `AgentLoop()` |
+| `turn.id` | The turn's identifier |
+| `await turn.start(max_steps=..., final_step=FinalStepPolicy.NONE)` | Record and return the `TurnStartedEvent` of the queued turn. A continued turn keeps its recorded start. A step limit submitted with the input takes precedence |
+| `turn.progress` | `TurnProgress` of the next step: its number, the step limit and the final-step policy |
+| `await turn.step()` | Run one model step and return its record, or `None` when a `PreStep` hook rejected the input and ended the turn. Raises `RuntimeError` past the step limit |
+| `turn.steps` | The steps recorded so far, including those from before an interruption |
+| `turn.spent_tokens` | Input and output tokens billed so far in the turn |
+| `await turn.may_stop()` | `False` while steered input waits or a `TurnStopping` hook continues the turn |
+| `await turn.end(outcome=TurnOutcome.COMPLETED)` | Record the end of the turn |
+| `turn.ended` | Whether the end is recorded |
+
+`StepSettings(tool_timeout_seconds=..., max_parallel_tools=..., on_max_tokens=...,
+output_retries=..., error_formatter=...)` is keyword-only and immutable.
 
 ## Composition
 

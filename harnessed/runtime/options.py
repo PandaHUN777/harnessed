@@ -1,10 +1,9 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Annotated, Self, TypedDict
+from typing import Annotated, TypedDict
 
 from pydantic import Field
 
-from harnessed.context.tool_output_limit import ToolOutputLimit
 from harnessed.events.turn import FinalStepPolicy
 from harnessed.models import GenerationSettings, TokenLimitBehavior
 from harnessed.tools import ErrorFormatter
@@ -33,34 +32,18 @@ class AgentLoopConfig(PluginConfig):
     final_step: FinalStepPolicy = FinalStepPolicy.NONE
 
 
-@dataclass(frozen=True, slots=True)
-class AgentOptions:
-    """Session loop settings; provider metadata is resolved for each request."""
+_LOOP_DEFAULTS = AgentLoopConfig()
 
-    max_steps: int
-    tool_timeout_seconds: float
-    tool_output_limit: ToolOutputLimit
-    max_parallel_tools: int
-    error_formatter: ErrorFormatter | None
-    on_max_tokens: TokenLimitBehavior
-    output_retries: int
-    final_step: FinalStepPolicy
 
-    @classmethod
-    def resolve(
-        cls,
-        config: AgentLoopConfig,
-        *,
-        tool_output_limit: ToolOutputLimit,
-        error_formatter: ErrorFormatter | None = None,
-    ) -> Self:
-        return cls(
-            max_steps=config.max_steps,
-            tool_timeout_seconds=config.tool_timeout_seconds,
-            tool_output_limit=tool_output_limit,
-            max_parallel_tools=config.max_parallel_tools,
-            error_formatter=error_formatter,
-            on_max_tokens=config.on_max_tokens,
-            output_retries=config.output_retries,
-            final_step=config.final_step,
-        )
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StepSettings:
+    """How the steps of a loop run tools and correct structured output.
+
+    The defaults are those of ``AgentLoop``.
+    """
+
+    tool_timeout_seconds: float = _LOOP_DEFAULTS.tool_timeout_seconds
+    max_parallel_tools: int = _LOOP_DEFAULTS.max_parallel_tools
+    on_max_tokens: TokenLimitBehavior = _LOOP_DEFAULTS.on_max_tokens
+    output_retries: int = _LOOP_DEFAULTS.output_retries
+    error_formatter: ErrorFormatter | None = None

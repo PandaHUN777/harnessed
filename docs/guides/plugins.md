@@ -103,6 +103,47 @@ them per session like a plugin. A harness requires only a loop. Without a
 out `Context` keeps only the default tool output limit. See the
 [SDK reference](../reference/sdk.md#harness).
 
+### Write your own loop
+
+The plugin in the `loop` slot decides which steps a turn runs and when it ends.
+`AgentLoop` repeats model steps until the model stops calling tools. Subclass
+`Loop` and implement `run_turn` for another strategy:
+
+```python
+from harnessed import ActiveTurn, Harness, Loop
+
+
+class SingleStep(Loop):
+    """Answer with one model step; tool results are not sent back to the model."""
+
+    async def run_turn(self, turn: ActiveTurn) -> None:
+        await turn.start(max_steps=1)
+        if await turn.step() is not None:
+            await turn.end()
+
+
+harness = Harness(model, SingleStep(), Filesystem())
+```
+
+`turn.start()` records the start of the queued turn, or keeps the recorded start
+of a turn that continues after an interruption. `turn.step()` runs one model
+step with its tools, hooks, approvals and output validation, and returns the
+recorded step. It returns `None` when a `PreStep` hook rejected the input, which
+already ended the turn. `turn.may_stop()` is `False` while steered input waits
+or a plugin's `TurnStopping` hook continues the turn. `turn.end(outcome)`
+records the end. A loop that returns without ending its turn fails the run.
+
+`turn.progress` holds the number of the next step and the step limit. A limit
+passed to `run(max_steps=...)` takes precedence over the one given to
+`turn.start()`, and `turn.step()` raises once it is reached. `turn.steps` and
+`turn.spent_tokens` describe what the turn has recorded so far.
+
+Override `step_settings` to return `StepSettings(...)` with another tool
+timeout, tool parallelism, output retry count or error formatter. A session
+reads the loop at the start of each turn, so `session.mount(SingleStep())`
+drives the following turns until it is unmounted. `Agent(loop=SingleStep())`
+places a loop like `Harness` does.
+
 ## Per-mount state and cleanup
 
 The configuration object is a reusable recipe. Declare mutable runtime state with

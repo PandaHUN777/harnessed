@@ -53,7 +53,6 @@ def test_runtime_components_and_hooks_do_not_reference_the_application_session()
         "runtime/session.py",
         "runtime/opener.py",
         "runtime/harness.py",
-        "runtime/agent_loop.py",
         "children/contracts.py",
         "children/execution.py",
     }
@@ -199,6 +198,7 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
     import harnessed
 
     assert set(harnessed.__all__) == {
+        "ActiveTurn",
         "Agent",
         "AgentLoop",
         "Approvals",
@@ -212,6 +212,7 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
         "Inject",
         "Instructions",
         "Image",
+        "Loop",
         "OutputContract",
         "Plugin",
         "PluginConfig",
@@ -222,6 +223,7 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
         "Session",
         "Skill",
         "SkillSource",
+        "StepSettings",
         "SystemPrompt",
         "ToolContext",
         "ToolError",
@@ -253,6 +255,21 @@ def test_agent_is_built_from_public_names_only():
     }
     assert imported
     assert imported - public == set()
+
+
+def test_the_built_in_loop_drives_turns_through_the_loop_contract_only():
+    """AgentLoop has no access a custom Loop lacks, so an application can write its own."""
+    tree = ast.parse((PACKAGE / "runtime" / "agent_loop.py").read_text(encoding="utf-8"))
+    siblings = {
+        node.module for node in tree.body if isinstance(node, ast.ImportFrom) and node.level == 1
+    }
+    assert siblings == {"loop", "options"}
+    runtime = {
+        node.module
+        for node in tree.body
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("harnessed.runtime")
+    }
+    assert runtime == set()
 
 
 def test_kernel_scope_has_one_canonical_public_name():

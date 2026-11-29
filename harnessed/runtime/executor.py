@@ -38,7 +38,7 @@ from .hooks import (
     ReviewToolResult,
     ToolPolicy,
 )
-from .options import AgentOptions
+from .options import StepSettings
 
 
 @dataclass
@@ -53,7 +53,7 @@ class ToolExecutor:
         self,
         scope: Scope,
         log: SessionLog,
-        options: AgentOptions,
+        options: StepSettings,
         approvals: SessionApprovals,
         context: SessionContext,
     ) -> None:
@@ -190,7 +190,8 @@ class ToolExecutor:
             case None:
                 return None
             case OutputLimit():
-                return self.options.tool_output_limit
+                # Read per call, so a context policy mounted later applies at once.
+                return self.scope[ToolOutputLimit]
             case _:
                 return ToolOutputLimit(plan.output_limit)
 

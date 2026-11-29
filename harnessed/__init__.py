@@ -15,6 +15,8 @@ from .runtime.agent_loop import AgentLoop
 from .runtime.attachments import File, Image
 from .runtime.composition import PluginValidation
 from .runtime.harness import Harness
+from .runtime.loop import ActiveTurn, Loop
+from .runtime.options import StepSettings
 from .runtime.plugin import Plugin, PluginConfig, Service
 from .runtime.session import Session
 from .sessions.result import RunResult
@@ -25,6 +27,7 @@ logger = logging.getLogger(__name__)
 logger.addHandler(logging.NullHandler())
 
 __all__ = [
+    "ActiveTurn",
     "Agent",
     "AgentLoop",
     "Approvals",
@@ -38,6 +41,7 @@ __all__ = [
     "Image",
     "Inject",
     "Instructions",
+    "Loop",
     "OutputContract",
     "Plugin",
     "PluginConfig",
@@ -50,6 +54,7 @@ __all__ = [
     "SessionStatus",
     "Skill",
     "SkillSource",
+    "StepSettings",
     "SystemPrompt",
     "ToolContext",
     "ToolError",

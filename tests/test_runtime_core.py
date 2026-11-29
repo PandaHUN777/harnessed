@@ -40,12 +40,13 @@ def test_agent_arguments_expand_into_the_listed_plugins():
     slots = [plugin.slot for plugin in app.describe().plugins]
     assert slots == ["model", "context", "prompt", "approvals", "loop"]
     assert app.approvals is approvals
-    assert app.loop.max_steps == 9
+    assert app.loop is loop
+    assert loop.max_steps == 9
     assert app.context.max_tool_output_chars == 512
     assert [plugin.slot for plugin in Agent().describe().plugins] == slots[1:]
     with pytest.raises(PluginConflict, match="approvals"):
         Agent(approvals=Approvals(), plugins=[Approvals()])
-    with pytest.raises(ConfigError, match="AgentLoop"):
+    with pytest.raises(ConfigError, match="must be a Loop"):
         Agent(loop=Approvals())  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValidationError):
         AgentLoop(max_steps=True)

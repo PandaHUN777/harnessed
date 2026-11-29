@@ -9,13 +9,13 @@ from harnessed.events import (
 from harnessed.models import ModelAttemptOutcome, ModelInfo, ModelRequest, RetryKind, RetryReason
 from harnessed.sessions.log import SessionLog
 
-from .options import AgentOptions
+from .options import StepSettings
 
 
 class RequestRetries:
     """Track runtime retry correlation from the current turn's request and step records."""
 
-    def __init__(self, log: SessionLog, options: AgentOptions) -> None:
+    def __init__(self, log: SessionLog, options: StepSettings) -> None:
         self.log = log
         self.options = options
 
