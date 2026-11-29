@@ -1,12 +1,14 @@
+import json
 import sys
 from pathlib import Path
 
 import pytest
 
 from harnessed import Agent, Approvals, Decision
+from harnessed.experimental import ExtensionAction, Extensions
+from harnessed.experimental.extensions import ExtensionRecord
 from harnessed.models import ModelRequest, Role
-from harnessed.plugins import ExtensionAction, Extensions, Filesystem, LocalWorkspace
-from harnessed.plugins.extensions import ExtensionRecord
+from harnessed.plugins import Filesystem, LocalWorkspace
 from harnessed.testing import ScriptedModel, call
 
 WORD_COUNT = '''from harnessed import Plugin, SystemPrompt, tool
@@ -220,4 +222,31 @@ async def test_extension_names_cannot_leave_the_directory(tmp_path):
     async with agent(model, tmp_path).session() as session:
         await session.run("Escape")
         assert "ValidationError" in tool_results(model.requests[-1])[-1]
+        assert "word_count" not in session.tools
+
+
+async def test_a_new_session_lists_files_of_earlier_sessions_with_their_description(tmp_path):
+    directory = tmp_path / "extensions"
+    directory.mkdir()
+    described = (
+        f'"""Count the words in a text.\n\nDetails stay out of the listing.\n"""\n{WORD_COUNT}'
+    )
+    (directory / "counting.py").write_text(described, encoding="utf-8")
+    (directory / "undescribed.py").write_text(WORD_COUNT, encoding="utf-8")
+    (directory / "broken.py").write_text("class Broken(:\n", encoding="utf-8")
+    model = ScriptedModel([call("list_extensions"), "listed"])
+    async with agent(model, tmp_path).session() as session:
+        await session.run("What can you load?")
+        listing = json.loads(tool_results(model.requests[-1])[-1])
+        assert listing == [
+            {"name": "broken", "loaded": False, "version": None, "description": None},
+            {
+                "name": "counting",
+                "loaded": False,
+                "version": None,
+                "description": "Count the words in a text.",
+            },
+            {"name": "undescribed", "loaded": False, "version": None, "description": None},
+        ]
+        # Reading a description never runs the file.
         assert "word_count" not in session.tools

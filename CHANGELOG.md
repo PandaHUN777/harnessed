@@ -9,11 +9,15 @@ Version-specific breaking changes and upgrade instructions are recorded below.
 
 ### Added
 
-- `Extensions(directory)` in `harnessed.plugins` lets an agent write a plugin
+- `harnessed.experimental` holds features outside the compatibility policy. Its
+  names may change or be removed in any release.
+- `Extensions(directory)` in `harnessed.experimental` lets an agent write a plugin
   file, load it into its running session, replace it and unload it again. The
   session remembers loaded extensions and restores them when it is reopened.
-  Extension code runs in the application's process; `ExtensionAction` provides
-  approval keys. See the [extensions guide](docs/guides/extensions.md).
+  `list_extensions` returns each file with the first line of its module docstring,
+  so a new session can choose among files earlier sessions wrote. Extension code
+  runs in the application's process; `ExtensionAction` provides approval keys.
+  See the [extensions guide](docs/guides/extensions.md).
 
 ### Changed
 

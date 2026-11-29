@@ -73,8 +73,11 @@ needed to resolve relative script and asset paths. These remain proposals.
 ## Extensions
 
 [Extensions](../guides/extensions.md) let an agent load, replace and unload plugins
-it writes. `SessionMounts` is the service behind it; it has no public import home
-yet. Candidates:
+it writes. The feature is experimental and lives in `harnessed.experimental`.
+`SessionMounts`, the service behind it, stays internal until the feature leaves
+that package. Procedures such as keeping versions in Git or reading a session's
+own journal belong in skills or in extensions the agent writes, not in the SDK.
+Candidates:
 
 - Try a candidate extension in a child session, so the parent conversation keeps
   its cached prompt prefix until the finished version is loaded.

@@ -5,8 +5,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from harnessed import Agent, Approvals, Decision
+from harnessed.experimental import Extensions
 from harnessed.models import Role
-from harnessed.plugins import Extensions, Filesystem, LocalWorkspace
+from harnessed.plugins import Filesystem, LocalWorkspace
 from harnessed.testing import ScriptedModel, call
 
 # What a model writes for itself: one ordinary plugin per file.
