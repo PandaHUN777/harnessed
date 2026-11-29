@@ -9,16 +9,11 @@
 A composable Python agent SDK in which everything is a plugin.
 
 Inspired by [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness),
-the agent itself is a small loop around a model. Every capability is a
-plugin you list explicitly: files, shell, skill sources, MCP servers, subagents,
-output spill and your own tools. The built-in plugins use the same public API as
-yours, so you can read, replace or leave out any of them. A plugin keeps its tools,
-instructions and event hooks together and reaches other plugins through typed
-services, on a dependency-injection kernel inspired by
-[Cordis](https://github.com/cordiverse/cordis). Harnessed owns every plugin's
-lifetime. The model, the loop, approvals and the context policy are plugins too,
-and `agent.describe()` lists everything a session mounts. When a session has
-skills, it offers tools to load them and read their resources.
+the agent itself is a small loop around a model. Every capability is a plugin you
+list explicitly, and the built-in plugins use the same public API as yours.
+A plugin keeps its tools, instructions and event hooks together and reaches other
+plugins through typed services, on a dependency-injection kernel inspired by
+[Cordis](https://github.com/cordiverse/cordis).
 
 Python **3.12-3.14**, Pydantic v2. Optional provider integrations use PydanticAI's
 Direct API.
@@ -67,47 +62,25 @@ asyncio.run(main())
 ```
 
 One plugin colocates the tool, its model-facing instructions and its event hook.
-`@tool` derives the input schema from Python types; the method docstring describes
-the tool. `@hook` observes the selected event type across the session.
-The agent appends each plugin's instruction block to its own instructions, in
-plugin-list order; `print(agent.prompt)` shows every section and its origin.
+`@tool` derives the input schema from Python types and the description from the
+docstring. `@hook` observes the selected event type across the session.
 
-`Agent` is reusable configuration. Its model, prompt, approvals, context and loop
-arguments select plugins alongside yours. Configure the loop with
-`loop=AgentLoop(max_steps=...)`. Tools run by default.
-To restrict the agent to the calculator, pass
-`approvals=Approvals(allow=[Calculator.add])`. An empty allowlist denies every tool.
-`agent.run()` opens a session for one turn. Use `agent.session()`
-when several turns should share a conversation.
-
-Select a model with a `provider:model` string, such as
-`Agent(model="openai-responses:gpt-6.1-terra")` (`OPENAI_API_KEY`). Harnessed
-configures the PydanticAI adapter automatically. Use an explicit model object
-when you need generation defaults or native provider configuration; see
-[model configuration](https://github.com/mathisarends/harnessed/blob/main/docs/guides/models.md#choose-a-model).
+Tools run by default; restrict or review them with
+[approvals](https://github.com/mathisarends/harnessed/blob/main/docs/guides/approvals.md).
+`agent.run()` opens a session for one turn; use `agent.session()` when several turns
+should share a conversation. To choose another provider or set generation options, see
+[models](https://github.com/mathisarends/harnessed/blob/main/docs/guides/models.md#choose-a-model).
 
 ## Everything is a plugin
 
 ### Compose a coding agent from parts
 
-A coding agent is a list of plugins. Each line adds one capability, and removing
-the line removes its tools, instructions and hooks:
+A coding agent is a list of plugins. Removing a line removes its tools, instructions
+and hooks:
 
 ```python
 from harnessed import Agent, Approvals
-from harnessed.plugins import (
-    Filesystem,
-    FilesystemAction,
-    LocalWorkspace,
-    Shell,
-    ShellAction,
-    Skills,
-    Spill,
-    Subagents,
-)
-from harnessed.plugins.mcp import MCP
-
-reviewer = Agent(model="deepseek:deepseek-chat", instructions="Review the change.")
+from harnessed.plugins import Filesystem, LocalWorkspace, Shell, ShellAction, Skills, Spill
 
 coder = Agent(
     model="deepseek:deepseek-chat",
@@ -118,66 +91,17 @@ coder = Agent(
         Shell(),  # run_command
         Skills(".agents/skills"),  # SKILL.md folders, loaded on demand
         Spill(),  # store large tool output, show the model a preview
-        MCP.http("docs", url="http://localhost:8000/mcp"),
-        Subagents({"review": reviewer}),  # delegate to an isolated child agent
     ],
-    approvals=Approvals(
-        ask=[
-            FilesystemAction.WRITE,
-            FilesystemAction.EDIT,
-            FilesystemAction.DELETE,
-            ShellAction.EXECUTE,
-        ]
-    ),
-)
-
-print(coder.describe())  # model, loop, every plugin, its slot and what it needs
-```
-
-### Build the list yourself
-
-`Harness` takes an explicit plugin list. Use it to select the capabilities you
-need:
-
-```python
-from harnessed import AgentLoop, Harness, SystemPrompt
-from harnessed.models.pydantic_ai import PydanticAIModel
-from harnessed.plugins import Filesystem, LocalWorkspace
-
-harness = Harness(
-    PydanticAIModel("deepseek:deepseek-chat"),  # slot: model
-    SystemPrompt("You are a careful coding agent."),  # slot: prompt
-    AgentLoop(max_steps=40),  # slot: loop
-    LocalWorkspace(root="."),
-    Filesystem(),
+    approvals=Approvals(ask=[ShellAction.EXECUTE]),
 )
 ```
 
-A session needs a model and a loop. Without a `SystemPrompt` it renders the plugins'
-instructions alone, and without `Approvals` every tool runs. Add `TokenEstimates()`
-for plugins that count tokens, such as `Context`, and `SkillTools()` for plugins
-that bring skills. `Agent` uses only public names,
-so you can write your own shorthand the same way. The loop is replaceable too:
-subclass `Loop` to [decide the steps of a turn yourself](docs/guides/plugins.md#write-your-own-loop).
-
-### Swap the workspace, keep the tools
-
-`Filesystem` and `Shell` do not know where they run. They ask for a
-`FileSystemBackend` and a `ShellBackend`, and the workspace plugin provides both.
-Replace the local workspace with a container and nothing else changes:
-
-```python
-from pathlib import Path
-
-from harnessed.integrations.docker import DockerSandbox
-from harnessed.integrations.sandbox import Workspace
-
-sandbox = DockerSandbox(image="python:3.12-slim", workspace=Workspace.copy_from(Path(".")))
-agent = Agent(model="deepseek:deepseek-chat", plugins=[sandbox, Filesystem(), Shell()])
-```
-
-Both workspaces claim the `workspace` slot, so listing two raises `PluginConflict`
-when the agent is built instead of silently picking one.
+[MCP servers](https://github.com/mathisarends/harnessed/blob/main/docs/guides/mcp.md) and
+[subagents](https://github.com/mathisarends/harnessed/blob/main/docs/guides/subagents.md)
+are further lines in the same list. `coder.describe()` shows everything the agent
+mounts, including the model and the loop. Those are plugins too: build the whole list
+[without `Agent`](https://github.com/mathisarends/harnessed/blob/main/docs/guides/plugins.md#build-the-list-without-agent)
+or [write your own loop](https://github.com/mathisarends/harnessed/blob/main/docs/guides/plugins.md#write-your-own-loop).
 
 ### Write a plugin with the same seams
 
@@ -216,49 +140,6 @@ The model sees `count_lines(path: str)`. The plugin starts when its backend is
 available, follows a replaced backend, and releases everything it registered when
 the session closes.
 
-### Test without a model
-
-`ScriptedModel` replays a conversation, and `call()` scripts a tool call from the
-decorated method and validates its arguments against the tool schema:
-
-```python
-from harnessed.testing import ScriptedModel, call
-
-
-async def test_calculator() -> None:
-    model = ScriptedModel([call(Calculator.add, a=19, b=23), "The result is 42."])
-    result = await Agent(model=model, plugins=[Calculator()]).run("What is 19 + 23?")
-
-    assert result.tool_calls[0][1].content == "42"
-    assert result.text == "The result is 42."
-```
-
-## Keep a conversation open
-
-Use one session for shared history and typed streaming events:
-
-```python
-from harnessed.events import TextDeltaEvent
-
-
-async def conversation() -> None:
-    async with agent.session() as session:
-        async with session.stream("What is 19 + 23?") as run:
-            async for event in run:
-                if isinstance(event, TextDeltaEvent):
-                    print(event.text, end="", flush=True)
-            result = await run.result()
-
-        follow_up = await session.run("Add 8 to that result.")
-        print(follow_up.text)
-```
-
-Sessions own live plugin resources and conversation state. Export `result.state`
-for application-owned persistence, or configure a session store to save automatically.
-See [sessions](https://github.com/mathisarends/harnessed/blob/main/docs/guides/sessions.md)
-and [streaming](https://github.com/mathisarends/harnessed/blob/main/docs/guides/streaming.md)
-for restoration, cancellation and approvals.
-
 ## Explore the SDK
 
 Read the [documentation on GitHub](https://github.com/mathisarends/harnessed/blob/main/docs/index.md).
@@ -268,6 +149,8 @@ Read the [documentation on GitHub](https://github.com/mathisarends/harnessed/blo
 | Configure providers and generation settings | [Models](https://github.com/mathisarends/harnessed/blob/main/docs/guides/models.md) |
 | Compose plugins, inject services or mount temporary tools | [Plugins](https://github.com/mathisarends/harnessed/blob/main/docs/guides/plugins.md) |
 | Define tools, deadlines and policies | [Tools](https://github.com/mathisarends/harnessed/blob/main/docs/guides/tools.md) |
+| Keep and restore conversations | [Sessions](https://github.com/mathisarends/harnessed/blob/main/docs/guides/sessions.md) |
+| Stream events and cancel runs | [Streaming](https://github.com/mathisarends/harnessed/blob/main/docs/guides/streaming.md) |
 | Validate typed answers | [Structured output](https://github.com/mathisarends/harnessed/blob/main/docs/guides/structured-output.md) |
 | Test without credentials | [Testing](https://github.com/mathisarends/harnessed/blob/main/docs/guides/testing.md) |
 | Connect MCP servers | [MCP](https://github.com/mathisarends/harnessed/blob/main/docs/guides/mcp.md) |
