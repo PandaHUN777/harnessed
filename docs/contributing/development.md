@@ -13,7 +13,6 @@ uv run pylint harnessed examples scripts
 uv run ty check --error-on-warning
 uv run pytest
 uv run prek run --all-files
-uv run mkdocs build --strict
 uv build --no-sources
 uv run python scripts/check_wheel.py
 uv run twine check --strict dist/*
@@ -48,7 +47,6 @@ importlib mode so modules such as `core/test_compaction.py` and
 | Check | Coverage |
 | --- | --- |
 | Quality | Smelt, Ruff, Pylint, ty and repository hooks run by prek |
-| Documentation | Strict MkDocs build, navigation, local links and anchors |
 | Runtime | Linux, Windows and macOS x Python 3.12, 3.13 and 3.14 |
 | Platform types | ty with the matching Python version and OS in each cell |
 | Examples | Offline scripts executed by the test suite |
@@ -79,16 +77,9 @@ reviewed exceptions and analysis limits.
 
 The README contains the core SDK and links. Put explanations under `docs/guides/`,
 value/runtime contracts under `docs/concepts/`, API summaries under `docs/reference/`
-and contributor material here. Add a navigation entry in `mkdocs.yaml` for each new
-page. Keep all public documentation and examples in English.
-
-Preview with `uv run mkdocs serve`. The [MkDocs CLI](https://www.mkdocs.org/user-guide/cli/)
-describes strict builds; the project also elevates local link and anchor validation
-to warnings so CI catches broken references. Building does not publish the site.
-
-MkDocs belongs to the development dependency group. The installed package does not
-depend on it or import it. The wheel smoke check verifies that documentation files
-and development tools stay outside the distribution and its runtime dependencies.
+and contributor material here. Add new guides to the [documentation index](../index.md).
+Keep public documentation and examples in English. Review changed pages, links
+and section anchors on GitHub.
 
 ## Prepare a release
 

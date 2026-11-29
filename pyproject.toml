@@ -48,7 +48,6 @@ otel = [
 dev = [
     # Server dependencies are used only by MCP client integration-test fixtures.
     "fastmcp-slim[server]>=4.1.2,<5",
-    "mkdocs>=1.6,<2",
     "prek>=0.5.9,<0.6",
     "pylint>=4.1.3,<5",
     "pytest>=8,<10",

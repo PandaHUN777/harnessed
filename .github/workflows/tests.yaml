@@ -19,7 +19,7 @@ env:
 
 jobs:
   quality:
-    name: Smelt, Ruff, Pylint, ty, docs, and prek
+    name: Smelt, Ruff, Pylint, ty, and prek
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -36,8 +36,6 @@ jobs:
         run: uv run --locked --no-sync prek run --all-files --show-diff-on-failure
       - name: Check Python and Markdown formatting
         run: uv run --locked --no-sync ruff format --check .
-      - name: Build documentation with strict link checks
-        run: uv run --locked --no-sync mkdocs build --strict
 
   tests:
     name: ${{ matrix.os }} / Python ${{ matrix.python }}

@@ -29,6 +29,7 @@ See the [release overview](releases.md) for upgrade steps and earlier releases.
 | Summarize context within token budgets | [Compaction](guides/compaction.md) |
 | Continue conversations and control live work | [Sessions](guides/sessions.md) |
 | Approve side effects without a UI | [Approvals](guides/approvals.md) |
+| Run tools in an isolated workspace | [Sandboxes](guides/sandboxes.md) |
 | Test without network calls | [Testing](guides/testing.md) |
 | Send traces to Phoenix or Langfuse | [Tracing](guides/tracing.md) |
 | Run a complete SDK example | [Examples](guides/examples.md) |
