@@ -3,7 +3,19 @@ import asyncio
 import pytest
 
 from harnessed import Agent as Application
-from harnessed import AgentLoop, Approvals, Plugin, Service, Session, ToolContext, tool
+from harnessed import (
+    AgentLoop,
+    Approvals,
+    Inject,
+    Plugin,
+    PluginScope,
+    Service,
+    Session,
+    ToolContext,
+    hook,
+    needs,
+    tool,
+)
 from harnessed.approvals.responders import Approver, CallbackApprover
 from harnessed.events import (
     AssistantMessageEvent,
@@ -15,7 +27,6 @@ from harnessed.events import (
     TurnOutcome,
     TurnStartedEvent,
 )
-from harnessed.kernel import Inject, PluginScope, hook, needs
 from harnessed.models import (
     ApprovalResponse,
     Decision,

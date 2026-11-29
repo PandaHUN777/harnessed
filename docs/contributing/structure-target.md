@@ -25,7 +25,7 @@ The plugin-recipe design is implemented. Future API proposals belong in
 
 The kernel remains standard-library-only. Higher layers use its public facade.
 The execution loop and session orchestration stay internal to `runtime`. Applications use the SDK root.
-The root SDK remains lazy, with matching explicit runtime exports and type stubs.
+The root SDK declares its public API with direct re-exports and `__all__`.
 Event consumers import the explicit `harnessed.events` facade. Internally, each
 domain owns its durable and transient events. `events.unions` assembles the
 durable catalog; `events.live` assembles the live catalog, including the terminal

@@ -3,10 +3,9 @@ from dataclasses import FrozenInstanceError, dataclass
 
 import pytest
 
-from harnessed import Agent, Plugin, ToolContext, tool
+from harnessed import Agent, Plugin, ToolContext, hook, tool
 from harnessed.events.codec import builtin_codec
 from harnessed.hooks import ExecuteTool, ReviewToolResult, ToolPolicy
-from harnessed.kernel import hook
 from harnessed.models import ToolCall, ToolDefinition, ToolResult
 from harnessed.testing import ScriptedModel, call
 from harnessed.tools import ToolInfo, ToolMetadata, ToolRegistry, ToolSpec

@@ -2,10 +2,19 @@ import asyncio
 
 import pytest
 
-from harnessed import Agent, AgentLoop, Approvals, Decision, Plugin, ToolContext, events, tool
+from harnessed import (
+    Agent,
+    AgentLoop,
+    Approvals,
+    Decision,
+    Inject,
+    Plugin,
+    ToolContext,
+    events,
+    tool,
+)
 from harnessed.approvals.policy import ApprovalState
 from harnessed.events import ApprovalRequestedEvent, ApprovalStatus
-from harnessed.kernel import Inject
 from harnessed.models import ApprovalResponse, ModelChunk, ToolCall, ToolStatus
 from harnessed.testing import ScriptedModel
 from tests._audit import Audit

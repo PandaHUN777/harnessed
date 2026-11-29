@@ -4,7 +4,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
 import pytest
 
-from harnessed import Agent, Plugin, tool
+from harnessed import Agent, Plugin, hook, tool
 from harnessed.events import (
     AssistantMessageEvent,
     ModelAttemptFinishedEvent,
@@ -21,7 +21,6 @@ from harnessed.events import (
     TurnOutcome,
 )
 from harnessed.hooks import Next, PrepareRequest, StreamModel
-from harnessed.kernel import hook
 from harnessed.models import (
     GenerationSettings,
     ImageReference,

@@ -3,14 +3,13 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from harnessed import Agent, Context, Plugin
+from harnessed import Agent, Context, Plugin, ToolError, tool
 from harnessed.events import SpillCreatedEvent, SpillExpiredEvent
 from harnessed.models import ImagePart, TextPart, ToolCall, ToolResult, ToolStatus
 from harnessed.plugins import Rules, Spill, when
 from harnessed.plugins.spill import SpillStore
 from harnessed.sessions.files import SessionFiles
 from harnessed.testing import ScriptedModel, call
-from harnessed.tools import ToolError, tool
 from tests._audit import Audit
 
 

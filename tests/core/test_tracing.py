@@ -5,14 +5,13 @@ from typing import Self
 
 import pytest
 
-from harnessed import Agent, Approvals, Compaction, Context, Plugin
+from harnessed import Agent, Approvals, Compaction, Context, Plugin, tool
 from harnessed.context import every_turns
 from harnessed.context.compaction import Summary
 from harnessed.hooks import PreStep, SessionClosing, StepDecision
 from harnessed.kernel import Next, PluginScope, Scope, hook
 from harnessed.models import Decision, ModelChunk, ToolCall
 from harnessed.testing import ScriptedModel
-from harnessed.tools import tool
 from harnessed.tracing import Tracer, current, record, span, traced
 
 

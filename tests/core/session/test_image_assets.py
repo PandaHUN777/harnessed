@@ -3,14 +3,13 @@ from dataclasses import replace
 
 import pytest
 
-from harnessed import Agent, Compaction, Context, Plugin
+from harnessed import Agent, Compaction, Context, Plugin, hook
 from harnessed.events import (
     ModelRequestedEvent,
     ObservationRecordedEvent,
     ObservationsIncludedEvent,
 )
 from harnessed.hooks import Next, PrepareRequest
-from harnessed.kernel import hook
 from harnessed.models import (
     AssetRef,
     ImagePart,

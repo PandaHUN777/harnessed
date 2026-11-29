@@ -112,35 +112,14 @@ def test_optional_integrations_and_features_are_isolated():
                         assert module.split(".")[2] == feature, relative
 
 
-def test_kernel_import_is_independent_of_agents_adapters_and_third_party_packages():
+def test_sdk_import_keeps_optional_dependencies_unloaded():
     code = """
 import sys
-from harnessed.kernel import Scope, PluginBase, Bundle, Event, Key, hook
-for layer in ('runtime', 'events', 'models', 'plugins', 'prompts', 'sessions', 'tools'):
-    assert not any(name == 'harnessed.' + layer or name.startswith('harnessed.' + layer + '.')
-                   for name in sys.modules), (layer, sorted(sys.modules))
-assert 'httpx' not in sys.modules
-assert 'httpx2' not in sys.modules
-assert 'pydantic' not in sys.modules
-assert not any(name.startswith('opentelemetry') for name in sys.modules)
-print('standalone kernel')
-"""
-    result = subprocess.run(
-        [sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=10
-    )
-    assert result.returncode == 0, result.stderr
+import harnessed
 
-
-def test_event_vocabulary_loads_without_the_execution_engine_or_provider_adapter():
-    code = """
-import sys
-from harnessed.events import TurnEndedEvent
-assert TurnEndedEvent.__module__ == 'harnessed.events.turn'
-assert 'harnessed.events.stream' not in sys.modules
-assert 'harnessed.events.registry' not in sys.modules
-assert 'harnessed.models.pydantic_ai' not in sys.modules
-assert 'harnessed.runtime' not in sys.modules
-assert 'harnessed.sessions' not in sys.modules
+assert harnessed.events.TurnEndedEvent.__module__ == 'harnessed.events.turn'
+for package in ('httpx', 'httpx2', 'opentelemetry', 'pydantic_ai', 'mcp', 'fastmcp', 'yaml'):
+    assert package not in sys.modules, package
 """
     result = subprocess.run(
         [sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=10
@@ -185,32 +164,31 @@ def test_validation_is_explicit_and_otel_is_optional_and_isolated():
 )
 def test_public_exports_resolve_to_their_canonical_classes_and_functions(module):
     facade = importlib.import_module(module)
-    declarations = dict(getattr(facade, "_EXPORTS", {}))
+    declarations = {}
     type_aliases = set()
-    if not declarations:
-        source = Path(facade.__file__).read_text(encoding="utf-8")
-        for node in ast.parse(source).body:
-            if isinstance(node, ast.ImportFrom):
-                canonical = (
-                    importlib.util.resolve_name(
-                        "." * node.level + (node.module or ""), facade.__package__
-                    )
-                    if node.level
-                    else node.module
+    source = Path(facade.__file__).read_text(encoding="utf-8")
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.ImportFrom):
+            canonical = (
+                importlib.util.resolve_name(
+                    "." * node.level + (node.module or ""), facade.__package__
                 )
-                for alias in node.names:
-                    if (name := alias.asname or alias.name) in facade.__all__:
-                        if module == facade.__package__ and canonical.startswith(f"{module}."):
-                            assert node.level == 1, (module, name)
-                        declarations[name] = (canonical, alias.name)
-            elif isinstance(node, ast.TypeAlias) and node.name.id in facade.__all__:
-                type_aliases.add(node.name.id)
-            elif isinstance(node, (ast.ClassDef, ast.FunctionDef)) and node.name in facade.__all__:
-                declarations[node.name] = (module, node.name)
+                if node.level
+                else node.module
+            )
+            for alias in node.names:
+                if (name := alias.asname or alias.name) in facade.__all__:
+                    if module == facade.__package__ and canonical.startswith(f"{module}."):
+                        assert node.level == 1, (module, name)
+                    declarations[name] = (canonical, alias.name)
+        elif isinstance(node, ast.TypeAlias) and node.name.id in facade.__all__:
+            type_aliases.add(node.name.id)
+        elif isinstance(node, (ast.ClassDef, ast.FunctionDef)) and node.name in facade.__all__:
+            declarations[node.name] = (module, node.name)
     assert set(declarations) | type_aliases == set(facade.__all__)
     for name, (canonical, attribute) in declarations.items():
-        module = importlib.import_module(canonical)
-        expected = module if attribute is None else getattr(module, attribute)
+        owner = importlib.import_module(canonical)
+        expected = getattr(owner, attribute)
         assert getattr(facade, name) is expected
     assert facade.__all__ == sorted(set(facade.__all__))
 
@@ -369,53 +347,3 @@ async def test_kernel_registration_recipes_extend_lifetimes_without_agent_import
         await remove()
         await scope.settle()
         assert sink.callbacks == [] and handle.status == PluginStatus.WAITING
-
-
-def test_lazy_sdk_exports_and_type_stub_stay_in_sync():
-    import harnessed
-
-    stub = ast.parse((PACKAGE / "__init__.pyi").read_text(encoding="utf-8"))
-    declared = {
-        alias.asname or alias.name: (
-            (
-                importlib.util.resolve_name("." * node.level + alias.name, "harnessed"),
-                None,
-            )
-            if node.module is None
-            else (
-                importlib.util.resolve_name("." * node.level + node.module, "harnessed"),
-                alias.name,
-            )
-        )
-        for node in stub.body
-        if isinstance(node, ast.ImportFrom)
-        for alias in node.names
-    }
-    source = ast.parse((PACKAGE / "__init__.py").read_text(encoding="utf-8"))
-    exports = next(
-        node.value
-        for node in source.body
-        if isinstance(node, ast.Assign)
-        and any(isinstance(target, ast.Name) and target.id == "_EXPORTS" for target in node.targets)
-    )
-    assert declared == ast.literal_eval(exports)
-    assert set(declared) == set(harnessed.__all__)
-
-
-def test_events_module_is_available_lazily_from_a_fresh_sdk_import() -> None:
-    code = """
-import sys
-import harnessed
-
-assert 'harnessed.events' not in sys.modules
-assert 'pydantic' not in sys.modules
-assert 'events' in dir(harnessed)
-events = harnessed.events
-assert events is sys.modules['harnessed.events']
-assert harnessed.events is events
-assert events.MessageAppendedEvent.__name__ == 'MessageAppendedEvent'
-"""
-    result = subprocess.run(
-        [sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=10
-    )
-    assert result.returncode == 0, result.stderr

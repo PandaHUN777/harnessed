@@ -4,7 +4,7 @@ import json
 import pytest
 
 from harnessed import Agent as Application
-from harnessed import Approvals, Compaction, Context, Decision, Plugin, tool
+from harnessed import Approvals, Compaction, Context, Decision, Plugin, ToolError, tool
 from harnessed.context import ContextMeter, ContextState, at_ratio, every_turns
 from harnessed.context.compaction import (
     CompactionContext,
@@ -43,7 +43,6 @@ from harnessed.runtime.hooks import PreStep
 from harnessed.sessions.files import SessionFiles
 from harnessed.sessions.log import SessionLog
 from harnessed.testing import ExtractiveSummarizer, ScriptedModel
-from harnessed.tools import ToolError
 from tests._audit import Audit, AuditProjection
 
 

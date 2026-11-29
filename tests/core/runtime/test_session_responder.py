@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from harnessed import Agent, Approvals, Plugin, tool
+from harnessed import Agent, Approvals, Plugin, hook, tool
 from harnessed.errors import ApprovalUnavailable
 from harnessed.events import (
     ApprovalNeededEvent,
@@ -10,7 +10,6 @@ from harnessed.events import (
     ApprovalResolvedEvent,
     ToolCallFinishedEvent,
 )
-from harnessed.kernel import hook
 from harnessed.models import ToolStatus
 from harnessed.testing import ScriptedModel, call
 from tests._commits import Writes

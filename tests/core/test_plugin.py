@@ -4,7 +4,7 @@ from typing import Self
 import pytest
 from pydantic import Field, ValidationError
 
-from harnessed import Agent, Approvals, Plugin, PluginConfig, tool
+from harnessed import Agent, Approvals, Decision, Plugin, PluginConfig, tool
 from harnessed.kernel import (
     Emit,
     Inject,
@@ -16,7 +16,6 @@ from harnessed.kernel import (
     as_plugin_spec,
     hook,
 )
-from harnessed.models import Decision
 from harnessed.testing import ScriptedModel, call
 
 

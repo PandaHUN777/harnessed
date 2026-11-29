@@ -5,10 +5,9 @@ from typing import Annotated
 import pytest
 from pydantic import BaseModel, Field
 
-from harnessed import Agent, Plugin, ToolContext, tool
+from harnessed import Agent, Plugin, ToolContext, hook, tool
 from harnessed.events import ToolCallRequestedEvent
 from harnessed.hooks import ExecuteTool, ReviewToolResult, ToolPolicy
-from harnessed.kernel import hook
 from harnessed.models import ToolCall, ToolDefinition, ToolResult
 from harnessed.plugins import CallEnvelope, EnvelopePosition, InvalidEnvelope
 from harnessed.testing import ScriptedModel, call

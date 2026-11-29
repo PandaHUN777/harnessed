@@ -3,10 +3,9 @@ from time import monotonic
 
 import pytest
 
-from harnessed import Agent, Plugin
+from harnessed import Agent, Plugin, PluginScope, hook, needs
 from harnessed.events import TurnEndedEvent, TurnOutcome
 from harnessed.hooks import SessionOpened
-from harnessed.kernel import PluginScope, hook, needs
 from harnessed.models import ModelChunk, UserMessage
 from harnessed.sessions import SessionRecovery
 from harnessed.sessions.log import SessionLog

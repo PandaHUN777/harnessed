@@ -22,7 +22,7 @@ from pydantic_ai import direct
 from pydantic_ai import messages as native
 from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall, FunctionModel
 
-from harnessed import Agent, Compaction, Context, Plugin, events
+from harnessed import Agent, Compaction, Context, Plugin, events, tool
 from harnessed.errors import (
     AuthError,
     ConfigError,
@@ -43,7 +43,6 @@ from harnessed.models import (
 )
 from harnessed.models.pydantic_ai import PydanticAIModel
 from harnessed.testing import ScriptedModel
-from harnessed.tools import tool
 
 
 async def test_agent_resolves_named_compaction_model_independently_of_turn_model():

@@ -1,7 +1,6 @@
 import pytest
 
-from harnessed import Agent, Plugin, SystemPrompt, tool
-from harnessed.kernel import PluginScope
+from harnessed import Agent, Plugin, PluginScope, SystemPrompt, tool
 from harnessed.prompts import Instructions, PromptFormat
 from harnessed.testing import ScriptedModel
 

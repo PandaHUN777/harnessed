@@ -64,7 +64,7 @@ where = ["."]
 include = ["harnessed*"]
 
 [tool.setuptools.package-data]
-harnessed = ["py.typed", "*.pyi"]
+harnessed = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -139,7 +139,7 @@ persistent = false
 [tool.pylint.messages_control]
 # Ruff owns syntax/style, ty owns types, and Smelt owns architecture.
 # Pylint adds control-flow, iteration-mutation and override checks. Generic
-# call/type inference cannot model the lazy SDK or dependency-injected lifecycle.
+# call/type inference cannot model the dependency-injected lifecycle.
 disable = ["all"]
 enable = [
     "F",

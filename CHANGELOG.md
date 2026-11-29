@@ -21,6 +21,8 @@ Version-specific breaking changes and upgrade instructions are recorded below.
 
 ### Changed
 
+- Importing `harnessed.kernel` now initializes the SDK and loads Pydantic.
+  The SDK root exposes the same public names through direct imports.
 - **Breaking:** a plugin mounted with `session.mount(plugin)` now adds its
   instructions to the system prompt, like a plugin listed when building the
   agent, and removes them when it is unmounted. Previously they were appended to

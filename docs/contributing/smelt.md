@@ -37,8 +37,8 @@ fully exported names. The internal runtime package has an empty initializer.
 
 The architecture tests additionally enforce relationships that the layer map
 does not express: plugin independence and the individual modules permitted to
-import provider SDKs, YAML, MCP clients and telemetry. The root SDK remains lazy
-so a standalone kernel import never loads Pydantic or optional SDKs.
+import provider SDKs, YAML, MCP clients and telemetry. The root SDK directly re-exports application types. Importing any subpackage
+loads Pydantic through the SDK root. Optional SDKs remain behind their integrations.
 
 Cycle detection is an error at both **layer** and concrete **module** scope.
 Smelt 0.4.0 follows resolved module edges instead of conflating entire child
@@ -119,7 +119,7 @@ The import fan-out exception is described under the architecture policy. Another
 `tests/core/session/test_image_cache.py`, whose purpose is to measure byte and
 entry limits, eviction and reuse. Public asset behavior remains in separate tests.
 
-The inline exceptions cover the decorator exported by the lazy SDK, subscription
+The inline exceptions cover the decorator exported by the SDK, subscription
 buffer ownership, deterministic lock contention, cgroup enforcement and private
 worker transport tests. They preserve important invariants without publishing
 implementation details as supported APIs. The remote-image regression exercises
@@ -172,7 +172,7 @@ definition-order check in 0.20.0.
 | Rule | Severity and repository decision |
 | --- | --- |
 | `MOD013` `modeling/prefer-error-name` | Error. Use `Error` in place of the `Exception` suffix and `errors` for exception modules. The initial check passed. |
-| `VIS011` `visibility/deep-package-reexport` | Warning. Review a facade that bypasses its immediate subpackage for ownership and import cycles. The SDK root uses a lazy export table. The trial found no eager re-export violations. |
+| `VIS011` `visibility/deep-package-reexport` | Warning. Review a facade that bypasses its immediate subpackage for ownership and import cycles. |
 | `IDM009` `idioms/redundant-getattr` | Hint. Prefer typed access when the attribute is guaranteed. The three findings in the standalone kernel keep the class-name and empty hook/registration fallbacks for subclasses whose constructors skip `PluginBase.__init__`. |
 | `CPX009` `complexity/duplicate-parameter-group` | Hint. The initial group belongs to the public `Session.run`, `submit` and `stream` signatures. Their keyword options and typed overloads are part of the SDK contract. |
 | `LAY013` `layout/workspace-layout-convention` | Inactive. It checks package placement in uv workspaces. |

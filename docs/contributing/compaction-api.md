@@ -387,7 +387,7 @@ this change and must not be introduced as hidden compaction behavior.
 ## Implementation handoff and acceptance criteria
 
 - [x] Implement the constructor validation, explicit facade exports and typed
-  prompt/summarizer contracts; preserve the lazy SDK and standalone kernel.
+  prompt/summarizer contracts; preserve the SDK exports and kernel dependency boundaries.
 - [x] Verify literal and sync/async factory prompts replace the default; task
   inputs and agent instructions reach the summarizer in their reference roles.
 - [x] Verify separate-model and custom-summarizer paths, contradictory argument

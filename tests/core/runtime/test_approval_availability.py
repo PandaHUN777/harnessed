@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from harnessed import Agent as Application
-from harnessed import AgentLoop, Approvals, Plugin, Service, ToolContext, tool
+from harnessed import AgentLoop, Approvals, Inject, Plugin, Service, ToolContext, hook, tool
 from harnessed.approvals.policy import ApprovalsConfig, ApprovalState
 from harnessed.approvals.responders import Approver, CallbackApprover
 from harnessed.errors import ApprovalUnavailable
@@ -14,7 +14,6 @@ from harnessed.events import (
     ToolExecutionStartedEvent,
 )
 from harnessed.events.codec import builtin_codec
-from harnessed.kernel import Inject, hook
 from harnessed.models import (
     ApprovalResponse,
     ApprovalSource,

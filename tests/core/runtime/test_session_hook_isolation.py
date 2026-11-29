@@ -1,6 +1,7 @@
 import asyncio
 
-from harnessed import Agent, Approvals, Decision, Plugin, tool
+from harnessed import Agent, Approvals, Decision, Plugin, hook, needs, tool
+from harnessed import Decision as ToolDecision
 from harnessed.hooks import (
     ExecuteTool,
     Next,
@@ -15,8 +16,6 @@ from harnessed.hooks import (
     ToolPolicy,
     TurnStopping,
 )
-from harnessed.kernel import hook, needs
-from harnessed.models import Decision as ToolDecision
 from harnessed.models import ModelChunk, ModelRequest, ToolCall, ToolResult
 from harnessed.plugins import Subagents
 from harnessed.runtime.hooks import SessionAppended

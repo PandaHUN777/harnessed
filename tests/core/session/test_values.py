@@ -5,9 +5,8 @@ from typing import Annotated
 import pytest
 from pydantic import BaseModel, PositiveInt, Strict
 
-from harnessed import Agent, Plugin, tool
+from harnessed import Agent, Plugin, hook, tool
 from harnessed.events import PluginValueChangedEvent
-from harnessed.kernel import hook
 from harnessed.sessions import SessionState, SessionValue
 from harnessed.testing import ScriptedModel, call
 from tests._audit import Audit

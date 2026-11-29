@@ -59,9 +59,9 @@ with their own dependency extras.
 Do not restore `core`, `services`, `seams`, `adapters`, `app`, `llms` or
 `presets`, or add native provider clients. Import exported model, event, session
 and tool types through their package facades. Import internal symbols from
-their canonical modules. Keep
-`harnessed.events.stream` and `harnessed.events.registry` explicit so the event
-vocabulary can load independently. Service types live with sessions, prompts,
+their canonical modules. Keep stream and persistence APIs outside the event
+vocabulary in `harnessed.events.stream` and `harnessed.events.registry`.
+Service types live with sessions, prompts,
 tools or the feature they extend. Applications inspect tools via `session.tools`.
 
 Ruff enforces the parent-relative import rule with `TID252` and
@@ -136,9 +136,8 @@ captures one `PreparedToolCall`; it must not silently follow replaced bindings.
 Use `Scope.register()` for owned registrations and `RegistrationState.active`
 for visibility; do not inspect private Scope state from higher layers. Public
 event classes use full names ending in `Event`. The domain vocabulary is
-exported by `harnessed.events` and stream completion by `harnessed.events.stream`. Feature/model facades
-use plain imports and explicit `__all__`; only the SDK root stays lazy to preserve kernel isolation,
-with its type stub checked against the runtime export table.
+exported by `harnessed.events` and stream completion by `harnessed.events.stream`.
+Feature/model facades and the SDK root use plain imports and explicit `__all__`.
 
 Output restoration matches a registered validator identity and its schema, never
 JSON Schema alone. Use versioned `OutputContract` keys for persisted application
@@ -188,8 +187,8 @@ hints for cohesive extraction, preserving generator laziness, constructor
 validation and optional-import boundaries.
 
 Fix errors in code; do not introduce a debt baseline. Review warnings in context,
-especially public APIs that static usage analysis cannot see. Preserve the lazy
-root SDK and the standalone standard-library kernel. A necessary exception must
+especially public APIs that static usage analysis cannot see. Keep direct kernel
+dependencies within the standard library. A necessary exception must
 name its specific invariant beside the code (`# smelt: ignore[TST002] -- reason`)
 or in a narrowly scoped, reasoned config entry. Do not expose helpers just to
 satisfy tests. Keep independent test oracles in test support, and use local

@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from pydantic import BaseModel, field_validator
 
-from harnessed import Agent, Plugin, tool
+from harnessed import Agent, Plugin, hook, tool
 from harnessed.events import (
     ControlState,
     InboxAddedEvent,
@@ -13,7 +13,6 @@ from harnessed.events import (
     TurnEndedEvent,
 )
 from harnessed.hooks import PreStep, StepDecision
-from harnessed.kernel import hook
 from harnessed.models import ModelChunk, StopReason, UserMessage
 from harnessed.runtime.control import SessionStatus
 from harnessed.runtime.handles import RunHandle, RunStream
