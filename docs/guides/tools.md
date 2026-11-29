@@ -164,21 +164,19 @@ tool's declared limits, including bounds supplied by `parameter_fields` at mount
 Each call returns a new recipe. Chained calls retain earlier settings and
 replace each explicitly supplied option.
 
-## Exclude tools from a plugin
+## Compose tool capabilities
 
-Call `without_tools(...)` on a plugin recipe when composing an agent. This pointer
-plugin keeps its click and move tools while omitting its drag tool.
+Group tools that applications select together in one plugin. If dragging is
+optional, declare it on a separate plugin and list it where it is needed.
 
 ```python
-pointer = PointerTools().without_tools(PointerTools.drag_at)
-agent = Agent(plugins=[pointer])
+agent = Agent(plugins=[PointerControls()])
+agent_with_drag = Agent(plugins=[PointerControls(), PointerDrag()])
 ```
 
-Pass one or more decorated methods from the plugin class or the same recipe.
-Inherited tools are supported. Each call returns a new recipe and accumulates
-its exclusions. Activation skips the selected declarations before building their
-schemas or evaluating their predicates. Other plugins can still supply the same
-model-facing names.
+Here `PointerControls` declares click and move, and `PointerDrag` declares drag.
+Both plugins can use the same pointer service. A plugin author can also expose a
+configuration option that the tool's `enabled` predicate reads.
 
 ## Conditional tools
 
@@ -347,10 +345,9 @@ from `harnessed.tools`. Pass a decorated method such as
 `session.tools.explain(Lookups.lookup)` to inspect that declaration. A bound
 method selects its plugin instance or recipe. A method hidden by a different
 override reports `NOT_REGISTERED`. Looking up the wire name reports the current
-override. An active recipe's excluded method reports `EXCLUDED` even if another
-recipe supplies the same name.
+override.
 
-`ToolAvailability` distinguishes `AVAILABLE`, `MISSING_SERVICES`, `DISABLED`, `EXCLUDED` and
+`ToolAvailability` distinguishes `AVAILABLE`, `MISSING_SERVICES`, `DISABLED` and
 `NOT_REGISTERED`. Missing required tool and enabled-predicate services are reported
 by their original class or named key, without evaluating the predicate until all
 are present. Optional injections do not block availability. Session-provided
@@ -359,10 +356,9 @@ are present. Optional injections do not block availability. Session-provided
 Explanations inspect the current overriding registration and never fall back to an
 older enabled tool. A waiting plugin has not registered its tools, so its tool
 names report `NOT_REGISTERED`; use startup dependency errors for that composition.
-An active recipe's excluded name reports `EXCLUDED` with no definition when no
-registered tool supplies that name. Snapshots retain their values as providers
-change. Predicate exceptions propagate as during request construction, and an
-available tool still needs normal policy and approval checks to execute.
+Snapshots retain their values as providers change. Predicate exceptions propagate
+as during request construction, and an available tool still needs normal policy
+and approval checks to execute.
 
 ## Ask for approval inside a tool
 

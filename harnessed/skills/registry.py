@@ -78,17 +78,18 @@ class SkillRegistry:
             skills = _RecipeSkills(recipe, entries)
         if not skills.entries:
             return
-        # The harness checks its configured plugins before the skill tools can mount.
+        # Configured contributions were checked before installing the plugin list.
         if mounted_later and SKILL_TOOLS not in owner:
-            plugin = type(recipe).__name__
-            raise ConfigError(
-                f"{plugin} brings skills, but this session has no SkillTools to load them; "
-                f"list SkillTools() on the harness or mount {plugin} with .without_skills()"
-            )
+            _require_skill_tools(skills.entries)
         owner.register(self._installation(skills))
         if mounted_later:
             text = await _section(skills.entries, owner)
             owner[SystemPromptStore].section(text, owner=owner)
+
+    async def validate_without_tools(self) -> None:
+        """Require an empty catalog when opening a session without skill tools."""
+        configured = await self._read_configured()
+        _require_skill_tools(chain.from_iterable(item.entries for item in configured))
 
     async def render_configured(self) -> str:
         """Render the catalog of the configured plugins for the fixed system prompt."""
@@ -130,6 +131,16 @@ def skill_prompt(configured: Iterable[SkillContribution]) -> PromptContribution:
         description=f"Skills: {'; '.join(sources)}; read at session startup",
     )
     return PromptContribution("skills", lambda: SystemPrompt(section))
+
+
+def _require_skill_tools(entries: Iterable[SkillEntry]) -> None:
+    plugins = dict.fromkeys(entry.plugin for entry in entries)
+    if plugins:
+        names = ", ".join(plugins)
+        raise ConfigError(
+            f"Skills from {names} require SkillTools(). List it in the harness or mount it "
+            "before adding plugins with skills."
+        )
 
 
 async def _render_configured(scope: PluginScope) -> str:

@@ -82,7 +82,6 @@ class Harness:
             if (contribution := plugin.skill_contribution()) is not None
         )
         if self._skills:
-            self._require_skill_tools()
             contributions.append(skill_prompt(self._skills))
         self.prompt = PromptComposition(renderer.document, contributions)
         self._events = EventRegistry(chain.from_iterable(map(plugin_events, self.plugins)))
@@ -172,17 +171,6 @@ class Harness:
         async with self.session(state=state) as session:
             return await session.run(content, output=output, **options)
 
-    def _require_skill_tools(self) -> None:
-        # A plugin whose configuration selects no skill source asks for nothing.
-        bringing = [contribution.plugin for contribution in self._skills if contribution.sources]
-        if not bringing or any(isinstance(plugin, SkillTools) for plugin in self.plugins):
-            return
-        names = ", ".join(bringing)
-        raise ConfigError(
-            f"{names} bring skills, but no SkillTools() is listed to load them; "
-            "add SkillTools(), use Agent(...) or drop the skills with .without_skills()"
-        )
-
     @asynccontextmanager
     async def _open_session(
         self,
@@ -208,6 +196,8 @@ class Harness:
             scope.provide(ToolOutputLimit, ToolOutputLimit())
             scope.provide(PromptComposition, self.prompt)
             skills = SkillRegistry(configured=self._skills)
+            if self._skills and not any(isinstance(plugin, SkillTools) for plugin in self.plugins):
+                await skills.validate_without_tools()
             scope.provide(SkillRegistry, skills)
             scope.provide(SkillCatalog, skills)
             await scope.install(self._fixed, settle=True)

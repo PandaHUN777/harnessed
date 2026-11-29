@@ -4,6 +4,13 @@ Harnessed 0.x is alpha software. This page summarizes the latest release and the
 compatibility policy. The [changelog](https://github.com/mathisarends/harnessed/blob/main/CHANGELOG.md)
 is the complete version history and upgrade reference.
 
+## Unreleased
+
+Plugin authors define the skills, tools and instructions their plugins contribute.
+Use plugin composition or author-provided configuration to migrate calls to the
+removed recipe methods. See the
+[upgrade from 0.30.0](https://github.com/mathisarends/harnessed/blob/main/CHANGELOG.md#upgrade-from-0300).
+
 ## 0.30.0 (2026-11-29)
 
 Plugins can contribute [skills](guides/skills.md#skills-a-plugin-brings) and
@@ -105,7 +112,7 @@ for storage, constructor and codec changes.
 ## 0.25.0 (2026-11-21)
 
 Applications can [review approvals with a model](guides/approvals.md#review-an-approval-with-a-model)
-and [exclude individual tools from plugin recipes](guides/tools.md#exclude-tools-from-a-plugin).
+and exclude individual tools from plugin recipes.
 
 **Upgrade.** Rename duration keywords and scripted tool arguments to their
 explicit second-based names. Custom sandbox worker transports must use protocol

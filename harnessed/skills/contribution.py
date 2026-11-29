@@ -16,7 +16,6 @@ class SkillContribution:
     recipe: object
     plugin: str
     sources: tuple[SkillSource, ...]
-    excluded: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         for source in self.sources:
@@ -36,18 +35,14 @@ class SkillContribution:
         return f"{self.plugin}: {'; '.join(labels)}"
 
     async def discover(self) -> tuple[SkillEntry, ...]:
-        """Read the selected skills' metadata; earlier sources win within the plugin."""
+        """Read the declared skills' metadata; earlier sources win within the plugin."""
         try:
             entries = await run_sync(self._read)
         except ConfigError:
             raise
         except (OSError, ValueError, RuntimeError) as error:
             raise ConfigError(f"Cannot read the skills of {self}: {error}") from error
-        unknown = self.excluded - entries.keys()
-        if unknown:
-            names = ", ".join(sorted(unknown))
-            raise ConfigError(f"without_skills() names skills {self.plugin} does not have: {names}")
-        return tuple(entry for name, entry in entries.items() if name not in self.excluded)
+        return tuple(entries.values())
 
     def _check_path(self, path: Path) -> None:
         # A relative path would depend on the application's working directory.
@@ -75,8 +70,7 @@ def check_unique(entries: Iterable[SkillEntry]) -> None:
         name = entry.info.name
         if name in claimed:
             raise PluginConflict(
-                f"Skill {name!r} is contributed by both {claimed[name]} and {entry.plugin}; "
-                f"exclude one with without_skills({name!r})"
+                f"Skill {name!r} is contributed by both {claimed[name]} and {entry.plugin}"
             )
         claimed[name] = entry.plugin
 

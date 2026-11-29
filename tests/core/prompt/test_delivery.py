@@ -82,24 +82,6 @@ async def test_mounted_sections_use_the_session_prompt_format(format, expected):
         assert await session.prompt.render() == expected
 
 
-async def test_mount_delivers_replacement_and_accepts_a_recipe_without_instructions():
-    model = ScriptedModel(["replacement", "empty"])
-    feature = Feature()
-    async with Agent(model=model).session() as session:
-        async with session.mount(feature.with_instructions("Custom guidance.")):
-            await session.run("Use the tool")
-            messages = [message.text for message in model.requests[-1].messages]
-            assert "Custom guidance." in messages
-            assert "Runtime guidance." not in messages
-            assert "inspect" in session.tools
-        async with session.mount(feature.without_instructions()):
-            await session.run("Use the tool again")
-            messages = [message.text for message in model.requests[-1].messages]
-            assert "Custom guidance." not in messages
-            assert "Runtime guidance." not in messages
-            assert "inspect" in session.tools
-
-
 async def test_mounted_instructions_suspend_and_restart_with_the_plugin():
     class Backend:
         pass
@@ -129,27 +111,6 @@ async def test_mounted_instructions_suspend_and_restart_with_the_plugin():
         await session.run("Restarted")
         assert any("Activation 2." in m.text for m in model.requests[-1].messages)
         assert len(calls) == 2
-
-
-async def test_without_instructions_skips_providers_factories_and_files(tmp_path):
-    async def factory(scope: PluginScope) -> str:
-        pytest.fail("Omitted factories must not run")
-
-    class Omitted(Feature):
-        def instructions(self) -> SystemPrompt:
-            pytest.fail("Omitted configuration providers must not run")
-            return SystemPrompt(
-                Instructions.from_factory(factory=factory),
-                Instructions.from_file(path=tmp_path / "missing.txt"),
-            )
-
-    async with Agent(model=ScriptedModel(["done"])).session() as session:
-        handle = await session.mount(Omitted().without_instructions())
-        assert handle.status is PluginStatus.ACTIVE
-        assert session.state().plugin_values == {}
-        await session.run("Tools still mounted")
-        assert "inspect" in session.tools
-        assert await session.prompt.render() == ""
 
 
 @pytest.mark.parametrize("failure", ["provider", "factory", "file", "setup", "cancel"])

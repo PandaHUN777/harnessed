@@ -48,19 +48,23 @@ class Hue(Plugin):
         return SystemPrompt("Use light names exactly as list_lights returns them.")
 
     def skills(self) -> list[SkillSource]:
+        return [Skill.from_dir(Path(__file__).parent / "skills" / "hue-scenes")]
+
+    @tool
+    async def set_light(self, name: str, brightness: int) -> str:
+        """Set the brightness of a light."""
+        return f"{name}: {brightness}%"
+
+
+class HuePairing(Plugin):
+    def skills(self) -> list[SkillSource]:
         return [
-            Skill.from_dir(Path(__file__).parent / "skills" / "hue-scenes"),
             Skill(
                 name="hue-pairing",
                 description="Pair a new Hue bridge or recover a lost one.",
                 instructions="Ask the user to press the link button first.",
             ),
         ]
-
-    @tool
-    async def set_light(self, name: str, brightness: int) -> str:
-        """Set the brightness of a light."""
-        return f"{name}: {brightness}%"
 ```
 
 `Agent(model=model, plugins=[Hue()])` is all an application writes. Like
@@ -71,13 +75,14 @@ directory. A `Path` in the list selects every skill in that folder. A plugin
 package with skill folders depends on `harnessed[skills]` and includes the
 `SKILL.md` files as package data.
 
-Use `Hue().without_skills("hue-pairing")` to exclude a skill and
-`Hue().without_skills()` to exclude all of them. A skill name belongs to one
-plugin, and a second plugin contributing it raises `PluginConflict`. To replace a
-plugin's skill, exclude it and list your own:
+List `HuePairing()` alongside `Hue()` when the application needs pairing
+guidance. Authors can also let `skills()` select sources from a configuration
+option. Each skill name belongs to one plugin, and contributing the same name
+from two plugins raises `PluginConflict`. To supply application-specific pairing
+guidance, compose `Hue()` with a `Skills` source that defines `hue-pairing`.
 
 ```python
-plugins = [Hue().without_skills("hue-scenes"), Skills("./skills")]
+plugins = [Hue(), HuePairing()]
 ```
 
 Skills follow their plugin's lifetime. `session.mount(plugin)` adds them in a
@@ -136,10 +141,10 @@ from harnessed import AgentLoop, Harness, SkillTools
 harness = Harness(model, AgentLoop(), SkillTools(), Hue())
 ```
 
-Without `SkillTools()` the model could not load a skill it reads about, so a
-harness that lists a plugin with skills raises `ConfigError` when it is built,
-and `session.mount()` raises it for a plugin mounted later. List `SkillTools()`,
-or keep the plugin's tools and drop its skills with `plugin.without_skills()`.
+Opening a session or mounting a plugin raises `ConfigError` if discovery finds
+skills and `SkillTools` is missing. An empty source list or a folder with no
+skills can be used without `SkillTools`. For runtime-only skills, mount
+`SkillTools()` before mounting the plugin that supplies them.
 
 ## Inspect and retain
 

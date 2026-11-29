@@ -354,7 +354,7 @@ from `harnessed`.
 | prompt | A `SystemPrompt`; the prompt renderer mounts at its position | The renderer mounts first and renders the plugins' instructions and skills alone |
 | approvals | `Approvals(...)` | Every tool runs |
 | context | A `ContextStrategy`, such as `Context(...)` | No input budget; nothing is compacted and `session.compact()` returns `None`; tool output is limited to 32,000 characters |
-| skill_tools | `SkillTools()` | The model cannot load skills. Listing a plugin that brings skills raises `ConfigError` when the harness is built, and mounting one raises it from `session.mount()` |
+| skill_tools | `SkillTools()` | If discovery finds skills, opening the session or mounting the contributing plugin raises `ConfigError` |
 
 A slot holds one plugin; a second raises `PluginConflict`. A harness resolves no
 model names: pass `Model` instances, including `Compaction(llm=model)`.
@@ -453,7 +453,8 @@ lines, MARKDOWN adds optional level-two headings, and XML escapes section conten
 
 The agent appends each selected plugin's block in plugin-list order, whether
 `instructions=` is omitted, text or a `SystemPrompt`. Providers run once at agent
-construction. Use `plugin.without_instructions()` to omit an individual block.
+construction. A plugin can expose configuration that controls the content of its
+block.
 
 `Instructions(text="", title=None, description="")` is a content value, not a
 plugin descriptor. `from_file(path=..., title=..., missing_ok=False)` and
@@ -468,10 +469,9 @@ its stable `scope.plugin_scope` view to the factory.
 `async with session.mount(plugin)` evaluates the plugin's instruction method and
 content sources once per activation and adds the text to the system prompt, after
 the agent's own text, in mount order and in the session's prompt format. The text
-is removed on suspension or unmount, and failures roll back the mount. A plugin
-mounted through `without_instructions()` never calls providers, factories or reads
-files. A change in effective system text is recorded as a `SystemMessageEvent`
-when the next step starts.
+is removed on suspension or unmount, and failures roll back the mount. A change
+in effective system text is recorded as a `SystemMessageEvent` when the next step
+starts.
 See the [context guide](../guides/context.md#instructions-of-runtime-mounts).
 
 Use `await session.mount(plugin)` for a manually managed handle, and close it with
@@ -659,12 +659,9 @@ Each name has one import home:
 | name = observes(T) | Nonblocking service-or-None binding; provider changes restart the activation |
 | class Capability(Plugin, provides=True) | Publish the mount under the declaring class; provides=Key selects another key |
 | Plugin.create_instance() | Customize fresh instance construction; defaults to replaying explicit constructor arguments |
-| Plugin.with_instructions(str \| SystemPrompt) | Return a recipe with a replacement prompt block. An empty SystemPrompt removes the block |
+| Plugin.instructions() | Synchronous provider of a `SystemPrompt` derived from configuration. An empty document contributes no block |
 | Plugin.with_tool(method, *, description=..., parameters=...) | Return a recipe copy with a configured tool description and model-facing fields. `harnessed.tools.Param` accepts `description`, `default`, `ge` and `le` |
-| Plugin.without_tools(*methods) | Return a recipe copy that skips registration of the selected `@tool` methods |
-| Plugin.without_instructions() | Return a recipe that contributes no prompt block |
 | Plugin.skills() | Synchronous provider of `SkillSource` values, derived from configuration. Folder paths must be absolute |
-| Plugin.without_skills(*names) | Return a recipe without the named skills, or without any |
 | Plugin.mcp_servers() | Synchronous provider of MCP recipes. Each activation owns its connections and remote tools. See the [MCP guide](../guides/mcp.md#bring-servers-with-a-plugin) |
 | Plugin.setup(scope: PluginScope) / teardown(scope: PluginScope) | Async activation lifecycle; dependencies bind first and cleanup remains framework-owned |
 | Plugin.scope | The activation's PluginScope for tools and hooks; raises on a recipe or finished activation |
@@ -700,7 +697,7 @@ override `present(service)` to expose a required service as a typed view, as
 Higher-level `Plugin.setup()` and `teardown()` require service fields instead of
 `Inject` parameters; standalone kernel lifecycle injection remains available.
 `session.tools.explain(...)` accepts a wire name or decorated tool method and returns a frozen `ToolExplanation` distinguishing
-available, missing-service, disabled, excluded and not-registered states through
+available, missing-service, disabled and not-registered states through
 `ToolAvailability`. Both types are exported by `harnessed.tools`; the existing
 tool mapping continues to contain only model-visible definitions.
 Model-filled parameters become a strict Pydantic form; unknown fields and invalid
