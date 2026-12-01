@@ -38,10 +38,15 @@ that tells the model the directory, the rules below and a minimal example.
 | --- | --- |
 | `load_extension(name)` | Import `<name>.py`, mount its plugin and report the tools it added. Loading a loaded name replaces that version. |
 | `unload_extension(name)` | Remove the extension with its tools, hooks, services and instructions. |
-| `list_extensions()` | List the extension files with their description and which are loaded, with the loaded content version. |
+| `list_extensions()` | Return each extension's name, absolute source path, description, load status and loaded version. |
 
 A name is the file name without `.py`: lowercase letters, digits and underscores,
 starting with a letter. A name cannot address a file outside the directory.
+
+You can ship a plugin such as `notes.py` in the configured extension directory.
+In a fresh session the agent can discover it with `list_extensions()`, use the
+returned `path` with the local file tools to read or edit it, and pass its
+`name` (`"notes"`) to `load_extension` to activate or reload it.
 
 ## What the model writes
 
