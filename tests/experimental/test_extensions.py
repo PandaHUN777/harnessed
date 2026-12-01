@@ -231,7 +231,7 @@ async def test_a_new_session_lists_files_of_earlier_sessions_with_their_descript
     described = (
         f'"""Count the words in a text.\n\nDetails stay out of the listing.\n"""\n{WORD_COUNT}'
     )
-    (directory / "counting.py").write_text(described, encoding="utf-8")
+    (directory / "counting.py").write_text(described, encoding="utf-8", newline="\n")
     (directory / "undescribed.py").write_text(WORD_COUNT, encoding="utf-8")
     (directory / "broken.py").write_text("class Broken(:\n", encoding="utf-8")
     model = ScriptedModel([call("list_extensions"), "listed"])
@@ -239,14 +239,30 @@ async def test_a_new_session_lists_files_of_earlier_sessions_with_their_descript
         await session.run("What can you load?")
         listing = json.loads(tool_results(model.requests[-1])[-1])
         assert listing == [
-            {"name": "broken", "loaded": False, "version": None, "description": None},
+            {
+                "name": "broken",
+                "path": (directory / "broken.py").as_posix(),
+                "loaded": False,
+                "version": None,
+                "description": None,
+            },
             {
                 "name": "counting",
+                "path": (directory / "counting.py").as_posix(),
                 "loaded": False,
                 "version": None,
                 "description": "Count the words in a text.",
             },
-            {"name": "undescribed", "loaded": False, "version": None, "description": None},
+            {
+                "name": "undescribed",
+                "path": (directory / "undescribed.py").as_posix(),
+                "loaded": False,
+                "version": None,
+                "description": None,
+            },
         ]
         # Reading a description never runs the file.
         assert "word_count" not in session.tools
+        model.responses.extend([call("read_file", path=listing[1]["path"]), "read"])
+        await session.run("Read the counting extension")
+        assert tool_results(model.requests[-1])[-1] == described

@@ -64,6 +64,7 @@ class ExtensionStatus:
     """
 
     name: str
+    path: str
     loaded: bool
     version: str | None = None
     description: str | None = None
@@ -118,7 +119,7 @@ class Extensions(Plugin[ExtensionsConfig], slot="extensions"):
                     "unload_extension to remove an extension you no longer need. Start "
                     "the file with a one-line docstring that says what it gives you. "
                     "Files left by earlier sessions stay in the directory and are not "
-                    "loaded; list_extensions shows every file with that line.\n\n"
+                    "loaded; list_extensions shows each file's name, path and description.\n\n"
                     '"""Count the words in a text."""\n\n'
                     "from harnessed import Plugin, tool\n\n\n"
                     "class WordCount(Plugin):\n"
@@ -171,14 +172,18 @@ class Extensions(Plugin[ExtensionsConfig], slot="extensions"):
 
     @tool(action=ExtensionAction.LIST, readonly=True)
     async def list_extensions(self) -> Sequence[ExtensionStatus]:
-        """List the extension files with their description and which of them are loaded."""
-        files = await run_sync(partial(_extension_files, self.config.directory))
+        """List extensions with their names, source paths, descriptions and loaded versions."""
+        directory = self.config.directory.absolute()
+        files = await run_sync(partial(_extension_files, directory))
         versions = {record.name: record.version for record in self.manifest.get()}
         statuses: list[ExtensionStatus] = []
         for name in sorted({*files, *self.modules}):
             loaded = name in self.modules
             version = versions.get(name) if loaded else None
-            status = ExtensionStatus(name, loaded, version, description=files.get(name))
+            path = directory / f"{name}.py"
+            status = ExtensionStatus(
+                name, path.as_posix(), loaded=loaded, version=version, description=files.get(name)
+            )
             statuses.append(status)
         return statuses
 
