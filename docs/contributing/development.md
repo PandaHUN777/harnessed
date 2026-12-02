@@ -47,7 +47,7 @@ importlib mode so modules such as `core/test_compaction.py` and
 | Check | Coverage |
 | --- | --- |
 | Quality | Smelt, Ruff, Pylint, ty and repository hooks run by prek |
-| Runtime | Linux, Windows and macOS x Python 3.12, 3.13 and 3.14 |
+| Runtime | Linux, Windows and macOS x Python 3.12, 3.13, 3.14 and 3.15 |
 | Platform types | ty with the matching Python version and OS in each cell |
 | Examples | Offline scripts executed by the test suite |
 | Distribution | Build and install the wheel outside the checkout |
