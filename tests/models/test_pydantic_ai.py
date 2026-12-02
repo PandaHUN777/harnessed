@@ -1246,7 +1246,11 @@ def _openai_response(text: str) -> dict[str, object]:
     }
 
 
-async def test_openai_responses_replays_a_client_tool_search_with_stable_tools():
+@pytest.mark.parametrize(
+    ("status", "expected_tools"),
+    [(ToolStatus.OK, ["weather_forecast"]), (ToolStatus.ERROR, []), (ToolStatus.DENIED, [])],
+)
+async def test_openai_responses_replays_tool_search_with_stable_tools(status, expected_tools):
     pytest.importorskip("openai")
     import httpx2
     from pydantic_ai.models.openai import OpenAIResponsesModel
@@ -1260,13 +1264,17 @@ async def test_openai_responses_replays_a_client_tool_search_with_stable_tools()
 
     revealed = _revealed_request()
     before = replace(revealed, messages=revealed.messages[:1])
+    returned = ToolMessage(
+        "Search result", tool_call_id="search", status=status, revealed_tools=("weather_forecast",)
+    )
+    after = replace(revealed, messages=(*revealed.messages[:2], returned))
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as client:
         native_model = OpenAIResponsesModel(
             "gpt-6.1-terra", provider=OpenAIProvider(api_key="test", http_client=client)
         )
         model = PydanticAIModel(native_model)
         await model.request(before)
-        await model.request(revealed)
+        await model.request(after)
 
     assert bodies[0]["tools"] == bodies[1]["tools"]
     search, *functions = bodies[0]["tools"]
@@ -1278,7 +1286,8 @@ async def test_openai_responses_replays_a_client_tool_search_with_stable_tools()
     call, output = bodies[1]["input"][1:]
     assert (call["type"], call["arguments"]) == ("tool_search_call", {"queries": ["weather"]})
     assert output["type"] == "tool_search_output"
-    assert [tool["name"] for tool in output["tools"]] == ["weather_forecast"]
+    assert output["call_id"] == call["call_id"]
+    assert [tool["name"] for tool in output["tools"]] == expected_tools
 
 
 async def test_providers_without_native_tool_search_receive_revealed_tools_in_full():
