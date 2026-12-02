@@ -137,6 +137,9 @@ See [approvals](approvals.md).
 [`@tool(enabled=...)`](tools.md#conditional-tools). It controls all selected
 tools, and is checked before approval and execution. `parallel=False` is the
 default; enable parallel execution explicitly when the server supports it.
+`deferred=True` declares every tool of the server without its schema until
+[tool search](tool-search.md) reveals it, which keeps large catalogs out of the
+context.
 Runtime tool events, tracing, output limits and spill use the existing pipeline.
 
 ## Lifetimes and failures

@@ -149,6 +149,7 @@ class WorkingHistory:
                         id=event.call_id,
                         status=event.result.status,
                         exit_code=event.result.exit_code,
+                        revealed_tools=event.result.revealed_tools,
                     ),
                     resources=(event.result.spill,) if event.result.spill is not None else (),
                 )
@@ -379,6 +380,7 @@ def _derive_message_entries(events: Iterable[DurableEvent]) -> tuple[tuple[int, 
                         id=call_id,
                         status=result.status,
                         exit_code=result.exit_code,
+                        revealed_tools=result.revealed_tools,
                     ),
                 )
             case CompactionAppliedEvent():

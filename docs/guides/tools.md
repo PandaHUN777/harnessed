@@ -229,6 +229,9 @@ asynchronous action.
 
 `PrepareRequest` can separately filter model-facing tools; that alone does not
 prevent execution. `ToolPolicy` remains the authorization/approval mechanism.
+Both change the request's `tools` and therefore its cached prefix. To keep a
+schema out of the context until the model needs it, declare the tool with
+`deferred=True` and use [tool search](tool-search.md).
 See the [offline conditional tools example](https://github.com/mathisarends/harnessed/blob/main/examples/plugin_authoring/04_conditional_tools.py).
 
 ## Conditional parameters

@@ -38,6 +38,7 @@ def tool[F: Callable[..., Any]](
     metadata: tuple[object, ...] = (),
     chain: ToolChain = ToolChain.CONTINUE,
     envelope: tuple[type[BaseModel], ...] = (),
+    deferred: bool = False,
 ) -> Callable[[F], F]: ...
 
 
@@ -61,38 +62,47 @@ def tool(
     metadata: tuple[object, ...] = (),
     chain: ToolChain = ToolChain.CONTINUE,
     envelope: tuple[type[BaseModel], ...] = (),
+    deferred: bool = False,
 ):
     """Declare a tool, optionally binding its arguments to a Pydantic params model.
 
     ``envelope`` adds call-level Pydantic models whose fields the model supplies
-    alongside the tool's arguments; the method never receives them.
+    alongside the tool's arguments; the method never receives them. ``deferred``
+    keeps the tool's schema from the model until a tool search reveals it.
     """
 
     resources = resource_spec(resources)
+    spec = ToolSpec(
+        name=name,
+        description=description,
+        presentation=presentation if presentation is not None else ToolPresentation(),
+        enabled=enabled,
+        timeout_seconds=timeout_seconds,
+        parallel=parallel,
+        resources=resources,
+        readonly=readonly,
+        action=action,
+        override=override,
+        output_limit=output_limit,
+        parameter_fields=parameter_fields,
+        params=params,
+        metadata=metadata,
+        chain=chain,
+        envelope=envelope,
+        deferred=deferred,
+    )
+    decorate = declare_tool(spec)
+    return decorate(fn) if fn is not None else decorate
 
-    def decorate(callback):
-        spec = ToolSpec(
-            name=name,
-            description=description,
-            presentation=presentation if presentation is not None else ToolPresentation(),
-            enabled=enabled,
-            timeout_seconds=timeout_seconds,
-            parallel=parallel,
-            resources=resources,
-            readonly=readonly,
-            action=action,
-            override=override,
-            output_limit=output_limit,
-            parameter_fields=parameter_fields,
-            params=params,
-            metadata=metadata,
-            chain=chain,
-            envelope=envelope,
-        )
+
+def declare_tool[F: Callable[..., Any]](spec: ToolSpec) -> Callable[[F], F]:
+    """Declare a plugin method from a complete spec, including fields ``@tool`` keeps internal."""
+
+    def decorate(callback: F) -> F:
         vars(callback)["_harnessed_tool"] = spec
         return registration(spec)(callback)
 
-    return decorate(fn) if fn is not None else decorate
+    return decorate
 
 
 def activation_tool(callback: Callable[..., Any]) -> Callable[..., Any]:
