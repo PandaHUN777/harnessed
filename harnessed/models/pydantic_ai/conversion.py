@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from harnessed.errors import (
     AuthError,
@@ -50,7 +50,9 @@ if TYPE_CHECKING:
     from pydantic_ai.native_tools import AbstractNativeTool
 
 
-def history(request: ModelRequest, info: ModelInfo) -> list[NativeMessage]:
+def history(
+    request: ModelRequest, info: ModelInfo, *, native_search_errors: bool
+) -> list[NativeMessage]:
     from pydantic_ai import messages as native
 
     history: list[NativeMessage] = []
@@ -72,7 +74,9 @@ def history(request: ModelRequest, info: ModelInfo) -> list[NativeMessage]:
         elif message.role == Role.SYSTEM:
             history.append(native.ModelRequest([native.SystemPromptPart(message.text)]))
         elif message.role == Role.TOOL:
-            history.append(_tool_return(message, calls, searches))
+            history.append(
+                _tool_return(message, calls, searches, native_search_errors=native_search_errors)
+            )
         else:
             content = _content(message.content)
             history.append(native.ModelRequest([native.UserPromptPart(content)]))
@@ -345,19 +349,25 @@ def _unsigned_response(message: AssistantMessage, searches: frozenset[str]) -> N
 
 
 def _tool_return(
-    message: ToolMessage, calls: dict[str, str], searches: frozenset[str]
+    message: ToolMessage,
+    calls: dict[str, str],
+    searches: frozenset[str],
+    *,
+    native_search_errors: bool,
 ) -> NativeRequest:
     from pydantic_ai import messages as native
 
-    if message.tool_call_id in searches and not message.is_error:
-        reveal = _search_return(message)
-        return native.ModelRequest([reveal])
     if message.status == ToolStatus.DENIED:
         outcome = "denied"
     elif message.is_error:
         outcome = "failed"
     else:
         outcome = "success"
+    # Responses pairs a native search call with a native search output even on error.
+    # Other providers keep the ordinary error result, which preserves their error signaling.
+    if message.tool_call_id in searches and (outcome == "success" or native_search_errors):
+        returned = _search_return(message, outcome=outcome)
+        return native.ModelRequest([returned])
     return native.ModelRequest(
         [
             native.ToolReturnPart(
@@ -370,16 +380,21 @@ def _tool_return(
     )
 
 
-def _search_return(message: ToolMessage) -> NativeSearchReturn:
+def _search_return(
+    message: ToolMessage, *, outcome: Literal["denied", "failed", "success"]
+) -> NativeSearchReturn:
     """Carry a search result as the provider's reveal; the names alone unhide the schemas."""
     from pydantic_ai import messages as native
 
+    revealed = message.revealed_tools if outcome == "success" else ()
     content: native.ToolSearchReturnContent = {
-        "discovered_tools": [{"name": tool} for tool in message.revealed_tools]
+        "discovered_tools": [{"name": tool} for tool in revealed]
     }
-    if not message.revealed_tools:
+    if not revealed:
         content["message"] = message.text
-    return native.ToolSearchReturnPart(content=content, tool_call_id=message.tool_call_id)
+    return native.ToolSearchReturnPart(
+        content=content, tool_call_id=message.tool_call_id, outcome=outcome
+    )
 
 
 def _content(content: str | tuple[ContentPart, ...]) -> str | list[str | NativeImageUrl]:
