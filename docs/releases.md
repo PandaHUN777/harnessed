@@ -4,7 +4,7 @@ Harnessed 0.x is alpha software. The [changelog](../CHANGELOG.md) records the
 version history and upgrade instructions. Published artifacts are listed in
 [GitHub releases](https://github.com/mathisarends/harnessed/releases).
 
-## 0.32.1 (Unreleased)
+## 0.32.1 (2026-12-03)
 
 Harnessed 0.32.1 adds support for Python 3.15 on Linux, Windows and macOS.
 
