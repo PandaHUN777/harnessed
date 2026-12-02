@@ -4,7 +4,7 @@ Harnessed 0.x is alpha software. The [changelog](../CHANGELOG.md) records the
 version history and upgrade instructions. Published artifacts are listed in
 [GitHub releases](https://github.com/mathisarends/harnessed/releases).
 
-## 0.32.0 (Unreleased)
+## 0.32.0 (2026-12-02)
 
 [Tool search](guides/tool-search.md) lets models discover deferred tool schemas
 on demand. Existing sessions open directly. For mixed-version deployments,
