@@ -57,6 +57,7 @@ class MCPConfig(PluginConfig):
     startup_timeout_seconds: Annotated[float, Field(gt=0)] = 10.0
     call_timeout_seconds: Annotated[float, Field(gt=0)] = 60.0
     parallel: bool = False
+    deferred: bool = False
 
 
 class MCP(Plugin[MCPConfig]):
@@ -65,6 +66,8 @@ class MCP(Plugin[MCPConfig]):
     Construction performs no I/O. Each session or runtime mount owns a fresh
     connection and a fixed tool catalog. Server annotations never grant local
     readonly status; configure trusted tools explicitly with readonly_tools.
+    ``deferred=True`` declares every tool of the server without its schema until
+    ``ToolSearch`` reveals it.
     """
 
     registry = needs(ToolRegistry)
@@ -81,6 +84,7 @@ class MCP(Plugin[MCPConfig]):
         call_timeout_seconds: float = 60.0,
         parallel: bool = False,
         enabled: ToolEnabled = True,
+        deferred: bool = False,
     ) -> None:
         super().__init__(
             name=f"mcp:{name}",
@@ -91,6 +95,7 @@ class MCP(Plugin[MCPConfig]):
                 startup_timeout_seconds=startup_timeout_seconds,
                 call_timeout_seconds=call_timeout_seconds,
                 parallel=parallel,
+                deferred=deferred,
             ),
         )
         ToolSpec(enabled=enabled)
@@ -114,6 +119,7 @@ class MCP(Plugin[MCPConfig]):
         call_timeout_seconds: float = 60.0,
         parallel: bool = False,
         enabled: ToolEnabled = True,
+        deferred: bool = False,
     ) -> Self:
         """Consume an installed stdio server through a client-owned subprocess."""
         if isinstance(args, str):
@@ -134,6 +140,7 @@ class MCP(Plugin[MCPConfig]):
             call_timeout_seconds=call_timeout_seconds,
             parallel=parallel,
             enabled=enabled,
+            deferred=deferred,
         )
 
     @classmethod
@@ -151,6 +158,7 @@ class MCP(Plugin[MCPConfig]):
         call_timeout_seconds: float = 60.0,
         parallel: bool = False,
         enabled: ToolEnabled = True,
+        deferred: bool = False,
     ) -> Self:
         """Connect over HTTP with FastMCP bearer, OAuth or custom httpx2 authentication."""
         parsed = httpx2.URL(url)
@@ -166,6 +174,7 @@ class MCP(Plugin[MCPConfig]):
             call_timeout_seconds=call_timeout_seconds,
             parallel=parallel,
             enabled=enabled,
+            deferred=deferred,
         )
 
     async def setup(self, scope: PluginScope) -> None:
@@ -228,6 +237,7 @@ class MCP(Plugin[MCPConfig]):
                     action=self.actions.get(name),
                     enabled=lambda: connection.active and check_enabled(scope),
                     presentation=_presentation(tool),
+                    deferred=self.config.deferred,
                 ),
             )
 
@@ -240,6 +250,7 @@ def _configuration(
     startup_timeout_seconds: float,
     call_timeout_seconds: float,
     parallel: bool,
+    deferred: bool,
 ) -> MCPConfig:
     if isinstance(include_tools, str) or isinstance(readonly_tools, str):
         raise TypeError("MCP tool selections must be collections of names, not strings")
@@ -250,6 +261,7 @@ def _configuration(
         startup_timeout_seconds=startup_timeout_seconds,
         call_timeout_seconds=call_timeout_seconds,
         parallel=parallel,
+        deferred=deferred,
     )
 
 

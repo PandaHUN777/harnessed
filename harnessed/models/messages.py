@@ -173,6 +173,8 @@ class ToolResult:
     denied_by: DenialSource | None = None
     rule_matches: tuple[tuple[str, bool], ...] = ()
     break_chain: bool = field(default=False, kw_only=True)
+    revealed_tools: tuple[NonEmptyText, ...] = field(default=(), kw_only=True)
+    """Deferred tools a tool search result reveals to the model from the next step on."""
 
     def __post_init__(self) -> None:
         names = {name for name, _ in self.rule_matches}
@@ -303,6 +305,7 @@ class ToolMessage(_PlainMessage):
     tool_call_id: NonEmptyText = field(kw_only=True)
     status: ToolStatus = field(default=ToolStatus.OK, kw_only=True)
     exit_code: int | None = field(default=None, kw_only=True)
+    revealed_tools: tuple[NonEmptyText, ...] = field(default=(), kw_only=True)
     id: str = field(default_factory=lambda: uuid4().hex, kw_only=True)
     role: Literal[Role.TOOL] = field(default=Role.TOOL, kw_only=True)
 

@@ -50,6 +50,7 @@ from .model import (
     ToolCallDelta,
     ToolCallStart,
     ToolDefinition,
+    ToolKind,
 )
 
 __all__ = [
@@ -92,6 +93,7 @@ __all__ = [
     "ToolCallDelta",
     "ToolCallStart",
     "ToolDefinition",
+    "ToolKind",
     "ToolMessage",
     "ToolResult",
     "ToolStatus",

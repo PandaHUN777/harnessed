@@ -10,7 +10,7 @@ from pydantic import Field
 from pydantic.dataclasses import dataclass
 
 from .diagnostics import ModelDiagnostic
-from .messages import AssistantMessage, Message, ToolCall
+from .messages import AssistantMessage, Message, ToolCall, ToolMessage
 from .values import VALUE_CONFIG, JSONMapping, NonEmptyText
 
 
@@ -74,12 +74,28 @@ class UsagePurpose(StrEnum):
     COMPACTION = "compaction"
 
 
+class ToolKind(StrEnum):
+    """What a tool definition is to the model transport, independent of its name."""
+
+    FUNCTION = "function"
+    TOOL_SEARCH = "tool_search"
+
+
 @dataclass(frozen=True, config=VALUE_CONFIG)
 class ToolDefinition:
+    """One tool as the model sees it.
+
+    ``deferred`` asks the transport to declare the tool without its schema until
+    a tool search result reveals it. It only takes effect in a request that also
+    carries a ``TOOL_SEARCH`` definition; otherwise the tool is sent in full.
+    """
+
     __hash__ = None
     name: NonEmptyText
     description: str
     parameters: JSONMapping
+    deferred: bool = field(default=False, kw_only=True)
+    kind: ToolKind = field(default=ToolKind.FUNCTION, kw_only=True)
 
 
 @dataclass(frozen=True, config=VALUE_CONFIG)
@@ -101,6 +117,38 @@ class ModelRequest:
     tools: tuple[ToolDefinition, ...] = ()
     settings: GenerationSettings = field(default_factory=GenerationSettings)
     output_schema: OutputSchema | None = None
+
+    @property
+    def tool_search(self) -> ToolDefinition | None:
+        """The tool search definition when this request defers any tool, else None."""
+        if not any(tool.deferred for tool in self.tools):
+            return None
+        return next((tool for tool in self.tools if tool.kind is ToolKind.TOOL_SEARCH), None)
+
+    @property
+    def revealed_tools(self) -> tuple[str, ...]:
+        """Deferred tools that tool search results in these messages revealed.
+
+        Names keep the order of their first reveal and are limited to deferred
+        definitions of this request. The value follows from the messages alone,
+        so a compaction that summarizes a search result hides its tools again.
+        """
+        search = self.tool_search
+        if search is None:
+            return ()
+        searches: set[str] = set()
+        for message in self.messages:
+            searches.update(call.id for call in message.tool_calls if call.name == search.name)
+        deferred = {tool.name for tool in self.tools if tool.deferred}
+        revealed: dict[str, None] = {}
+        for message in self.messages:
+            if (
+                isinstance(message, ToolMessage)
+                and message.tool_call_id in searches
+                and not message.is_error
+            ):
+                revealed.update(dict.fromkeys(n for n in message.revealed_tools if n in deferred))
+        return tuple(revealed)
 
     def append_message(self, message: Message) -> Self:
         """Return a request with one more message, retaining all other fields.

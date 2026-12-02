@@ -39,9 +39,12 @@ from harnessed.models import (
     StopReason,
     TextPart,
     ToolArgumentsMode,
+    ToolDefinition,
+    ToolKind,
     ToolStatus,
 )
 from harnessed.models.pydantic_ai import PydanticAIModel
+from harnessed.plugins import ToolSearch
 from harnessed.testing import ScriptedModel
 
 
@@ -1094,3 +1097,216 @@ async def test_tool_status_is_not_lost_in_native_model_history(status, exit_code
         if isinstance(part, native.ToolReturnPart)
     )
     assert returned.outcome == outcome
+
+
+class Weather(Plugin):
+    @tool(readonly=True)
+    def local_time(self, city: str) -> str:
+        """Tell the local time of a city."""
+        return "noon"
+
+    @tool(deferred=True, readonly=True)
+    def tide_table(self, harbour: str) -> str:
+        """List the tides of a harbour."""
+        return "high"
+
+    @tool(deferred=True, readonly=True)
+    def weather_forecast(self, city: str) -> str:
+        """Forecast the weather for a city."""
+        return "sunny"
+
+
+def _anthropic_reply(name=None, arguments=None):
+    frames = [
+        {
+            "type": "message_start",
+            "message": {
+                "id": "message",
+                "type": "message",
+                "role": "assistant",
+                "content": [],
+                "model": "claude-sonnet-5-5",
+                "stop_reason": None,
+                "stop_sequence": None,
+                "usage": {"input_tokens": 10, "output_tokens": 1},
+            },
+        },
+    ]
+    if name is None:
+        start = {"type": "text", "text": ""}
+        delta = {"type": "text_delta", "text": "done"}
+    else:
+        start = {"type": "tool_use", "id": f"call_{name}", "name": name, "input": {}}
+        delta = {"type": "input_json_delta", "partial_json": json.dumps(arguments)}
+    frames += [
+        {"type": "content_block_start", "index": 0, "content_block": start},
+        {"type": "content_block_delta", "index": 0, "delta": delta},
+        {"type": "content_block_stop", "index": 0},
+        {
+            "type": "message_delta",
+            "delta": {
+                "stop_reason": "end_turn" if name is None else "tool_use",
+                "stop_sequence": None,
+            },
+            "usage": {"output_tokens": 5},
+        },
+        {"type": "message_stop"},
+    ]
+    return "".join(f"event: {frame['type']}\ndata: {json.dumps(frame)}\n\n" for frame in frames)
+
+
+async def test_anthropic_reveals_deferred_tools_through_tool_references_with_stable_tools():
+    pytest.importorskip("anthropic")
+    import httpx2
+    from pydantic_ai.models.anthropic import AnthropicModel
+    from pydantic_ai.providers.anthropic import AnthropicProvider
+
+    replies = [
+        _anthropic_reply("search_tools", {"queries": ["weather"]}),
+        _anthropic_reply("weather_forecast", {"city": "Kiel"}),
+        _anthropic_reply(),
+    ]
+    requests = []
+
+    def respond(request):
+        requests.append(json.loads(request.content))
+        return httpx2.Response(
+            200, text=replies[len(requests) - 1], headers={"content-type": "text/event-stream"}
+        )
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as client:
+        model = AnthropicModel(
+            "claude-sonnet-5-5", provider=AnthropicProvider(api_key="test", http_client=client)
+        )
+        agent = Agent(model=PydanticAIModel(model), plugins=[Weather(), ToolSearch()])
+        result = await agent.run("Weather in Kiel?")
+
+    assert result.text == "done"
+    first, after_search, after_call = (request["tools"] for request in requests)
+    assert first == after_search == after_call
+    deferred = {tool["name"] for tool in first if tool.get("defer_loading")}
+    assert deferred == {"tide_table", "weather_forecast"}
+    assert {tool["name"] for tool in first} == deferred | {"local_time", "search_tools"}
+    reveal = next(
+        part
+        for message in requests[2]["messages"]
+        if isinstance(message["content"], list)
+        for part in message["content"]
+        if part.get("tool_use_id") == "call_search_tools"
+    )
+    assert reveal["content"] == [{"type": "tool_reference", "tool_name": "weather_forecast"}]
+
+
+def _revealed_request() -> ModelRequest:
+    schema = {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}
+    queries = {
+        "type": "object",
+        "properties": {"queries": {"type": "array", "items": {"type": "string"}}},
+        "required": ["queries"],
+    }
+    search = ToolCall("search_tools", {"queries": ["weather"]}, "search")
+    found = ToolMessage("Found", tool_call_id="search", revealed_tools=("weather_forecast",))
+    return ModelRequest(
+        (UserMessage("Weather in Kiel?"), AssistantMessage(tool_calls=(search,)), found),
+        (
+            ToolDefinition("local_time", "Tell the time", schema),
+            ToolDefinition("search_tools", "Find tools", queries, kind=ToolKind.TOOL_SEARCH),
+            ToolDefinition("tide_table", "Tides", schema, deferred=True),
+            ToolDefinition("weather_forecast", "Weather", schema, deferred=True),
+        ),
+    )
+
+
+def _openai_response(text: str) -> dict[str, object]:
+    return {
+        "id": "response",
+        "object": "response",
+        "created_at": 0,
+        "model": "gpt-6.1-terra",
+        "status": "completed",
+        "output": [
+            {
+                "type": "message",
+                "id": "message",
+                "role": "assistant",
+                "status": "completed",
+                "content": [{"type": "output_text", "text": text, "annotations": []}],
+            }
+        ],
+        "parallel_tool_calls": True,
+        "tool_choice": "auto",
+        "tools": [],
+        "usage": {
+            "input_tokens": 1,
+            "output_tokens": 1,
+            "total_tokens": 2,
+            "input_tokens_details": {"cached_tokens": 0},
+            "output_tokens_details": {"reasoning_tokens": 0},
+        },
+    }
+
+
+async def test_openai_responses_replays_a_client_tool_search_with_stable_tools():
+    pytest.importorskip("openai")
+    import httpx2
+    from pydantic_ai.models.openai import OpenAIResponsesModel
+    from pydantic_ai.providers.openai import OpenAIProvider
+
+    bodies = []
+
+    def respond(request):
+        bodies.append(json.loads(request.content))
+        return httpx2.Response(200, json=_openai_response("done"))
+
+    revealed = _revealed_request()
+    before = replace(revealed, messages=revealed.messages[:1])
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as client:
+        native_model = OpenAIResponsesModel(
+            "gpt-6.1-terra", provider=OpenAIProvider(api_key="test", http_client=client)
+        )
+        model = PydanticAIModel(native_model)
+        await model.request(before)
+        await model.request(revealed)
+
+    assert bodies[0]["tools"] == bodies[1]["tools"]
+    search, *functions = bodies[0]["tools"]
+    assert (search["type"], search["execution"]) == ("tool_search", "client")
+    assert {tool["name"] for tool in functions if tool.get("defer_loading")} == {
+        "tide_table",
+        "weather_forecast",
+    }
+    call, output = bodies[1]["input"][1:]
+    assert (call["type"], call["arguments"]) == ("tool_search_call", {"queries": ["weather"]})
+    assert output["type"] == "tool_search_output"
+    assert [tool["name"] for tool in output["tools"]] == ["weather_forecast"]
+
+
+async def test_providers_without_native_tool_search_receive_revealed_tools_in_full():
+    pytest.importorskip("openai")
+    import httpx2
+    from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.providers.deepseek import DeepSeekProvider
+
+    bodies = []
+
+    def respond(request):
+        bodies.append(json.loads(request.content))
+        body = _openai_sse([{"content": "done"}], "stop")
+        return httpx2.Response(200, text=body, headers={"content-type": "text/event-stream"})
+
+    revealed = _revealed_request()
+    before = replace(revealed, messages=revealed.messages[:1])
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as client:
+        native_model = OpenAIChatModel(
+            "deepseek-chat", provider=DeepSeekProvider(api_key="test", http_client=client)
+        )
+        model = PydanticAIModel(native_model)
+        for request in (before, revealed):
+            async with model.stream(request) as stream:
+                _ = [chunk async for chunk in stream]
+
+    names = [[tool["function"]["name"] for tool in body["tools"]] for body in bodies]
+    assert names == [
+        ["local_time", "search_tools"],
+        ["local_time", "search_tools", "weather_forecast"],
+    ]

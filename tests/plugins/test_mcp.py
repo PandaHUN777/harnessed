@@ -201,6 +201,19 @@ async def run_tool(transport, arguments=None, **options):
     return result, model
 
 
+async def test_deferred_servers_declare_every_tool_without_its_schema_until_revealed():
+    transport = MemoryTransport(
+        [
+            Tool(name="search", description="Search docs", input_schema=SCHEMA),
+            Tool(name="other", input_schema={"type": "object"}),
+        ]
+    )
+    result, model = await run_tool(transport, deferred=True)
+
+    assert result.tool_calls[0][1].text == "hello"
+    assert all(definition.deferred for definition in model.requests[0].tools)
+
+
 async def test_discovery_pagination_schemas_results_and_progress():
     transport = MemoryTransport(
         [

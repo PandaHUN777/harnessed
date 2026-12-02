@@ -5,6 +5,30 @@ change in minor releases before 1.0. See the
 [compatibility policy](docs/releases.md).
 Version-specific breaking changes and upgrade instructions are recorded below.
 
+## Unreleased
+
+### Added
+
+- Tool search keeps large tool sets out of the context without breaking the
+  prompt cache. `@tool(deferred=True)` and `MCP(..., deferred=True)` declare
+  tools without their schemas. `ToolSearch` from `harnessed.plugins` adds a
+  `search_tools` tool whose results reveal them from the next step on. The
+  PydanticAI adapter sends the reveal as the provider's native tool search
+  where one exists, so `tools` stays identical across requests, and appends the
+  tool otherwise. Compaction resets the reveals it summarizes. See
+  [tool search](docs/guides/tool-search.md).
+- `ToolDefinition.deferred`, `ToolDefinition.kind` with `ToolKind`,
+  `ToolResult.revealed_tools`, `ToolMessage.revealed_tools`,
+  `ModelRequest.revealed_tools` and `ModelRequest.tool_search` describe tool
+  search to custom `Model` implementations.
+
+### Upgrade from 0.31.0
+
+- Existing persisted sessions need no migration and keep their format
+  versions. Tool results and tool messages written before this release decode
+  with an empty `revealed_tools`. Upgrade readers before writers in a staged
+  rollout: `0.31.0` rejects the new field in stored tool results and messages.
+
 ## 0.31.0 (2026-11-29)
 
 ### Added
