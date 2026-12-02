@@ -32,7 +32,7 @@ upgrade readers before writers. See the
   [custom events](guides/events.md) and
   [structured answers](guides/structured-output.md).
 
-Python 3.12, 3.13 and 3.14 are supported on Linux, Windows and macOS. Importing
-any Harnessed subpackage initializes the SDK and loads Pydantic. Provider integrations
-are optional extras. Harnessed is distributed under the
+Harnessed supports Python 3.12 through 3.15 on Linux, Windows and macOS.
+Importing any Harnessed subpackage initializes the SDK and loads Pydantic.
+Provider integrations are optional extras. Harnessed is distributed under the
 [MIT License](https://github.com/mathisarends/harnessed/blob/main/LICENSE).

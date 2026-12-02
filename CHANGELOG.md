@@ -5,6 +5,12 @@ change in minor releases before 1.0. See the
 [compatibility policy](docs/releases.md).
 Version-specific breaking changes and upgrade instructions are recorded below.
 
+## Unreleased
+
+### Added
+
+- Python 3.15 support on Linux, Windows and macOS.
+
 ## 0.32.0 (2026-12-02)
 
 ### Added
