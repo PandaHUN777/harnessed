@@ -14,6 +14,7 @@ from harnessed.models import (
     UserMessage,
 )
 from harnessed.plugins import ToolSearch
+from harnessed.plugins.tool_search.ranking import rank_tools
 from harnessed.testing import ScriptedModel, call
 from harnessed.tools import ToolSpec
 
@@ -207,3 +208,67 @@ def test_reveals_name_only_deferred_tools_of_the_request():
 def test_the_tool_search_tool_cannot_be_deferred():
     with pytest.raises(ValueError, match="cannot itself be deferred"):
         ToolSpec(deferred=True, kind=ToolKind.TOOL_SEARCH)
+
+
+async def test_tools_not_revealed_yet_come_first_within_the_result_limit():
+    model = ScriptedModel(
+        [
+            call("search_tools", queries=["weather"]),
+            call("search_tools", queries=["weather", "tides"]),
+            "done",
+        ]
+    )
+    await Agent(model=model, plugins=[Weather(), ToolSearch(max_results=1)]).run("Plan a trip")
+
+    first, second = tool_results(model.requests[-1])
+    assert first.revealed_tools == ("weather_forecast",)
+    assert second.revealed_tools == ("tide_table",)
+
+
+WEATHER = ToolDefinition("weather_forecast", "Forecast the weather for a city.", {})
+TIDES = ToolDefinition(
+    "tide_table",
+    "List the tides of a harbour.",
+    {"properties": {"harbour": {"type": "string", "description": "The port to look up"}}},
+)
+REPORT = ToolDefinition("send_report", "Send a report, for example a weather report.", {})
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("the weather in the city", ["weather_forecast"]),
+        ("forecasts", ["weather_forecast"]),
+        ("tide", ["tide_table"]),
+        ("port", ["tide_table"]),
+        ("stock prices", []),
+    ],
+    ids=["function-words", "plural-query", "plural-description", "parameters", "no-match"],
+)
+def test_the_default_ranking_matches_meaningful_words(query, expected):
+    assert rank_tools([query], [WEATHER, TIDES]) == expected
+
+
+def test_the_default_ranking_splits_camel_case_names():
+    quote = ToolDefinition("getStockQuote", "", {})
+
+    assert rank_tools(["stock quote"], [WEATHER, quote]) == ["getStockQuote"]
+
+
+def test_a_name_match_outranks_a_description_match():
+    email = ToolDefinition("send_email", "Send a message.", {})
+    notify = ToolDefinition("notify", "Post a notification, for example an email or a chat.", {})
+
+    assert rank_tools(["email"], [notify, email]) == ["send_email", "notify"]
+
+
+def test_matches_far_below_the_best_one_are_left_out():
+    assert rank_tools(["weather forecast"], [REPORT, WEATHER]) == ["weather_forecast"]
+
+
+def test_each_query_contributes_its_best_match_before_any_second_best():
+    assert rank_tools(["weather", "tide"], [REPORT, WEATHER, TIDES]) == [
+        "weather_forecast",
+        "tide_table",
+        "send_report",
+    ]

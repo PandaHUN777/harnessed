@@ -15,7 +15,9 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   `search_tools` tool whose results reveal them from the next step on. The
   PydanticAI adapter sends the reveal as the provider's native tool search
   where one exists, so `tools` stays identical across requests, and appends the
-  tool otherwise. Compaction resets the reveals it summarizes. See
+  tool otherwise. Compaction resets the reveals it summarizes. The default
+  search ranks each query with BM25 over tool names, descriptions and
+  parameters; `ToolSearch(search=...)` replaces it. See
   [tool search](docs/guides/tool-search.md).
 - `ToolDefinition.deferred`, `ToolDefinition.kind` with `ToolKind`,
   `ToolResult.revealed_tools`, `ToolMessage.revealed_tools`,

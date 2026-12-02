@@ -1,16 +1,17 @@
 import inspect
-import re
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Annotated
 
 from pydantic import Field
 
 from harnessed.kernel import needs
-from harnessed.models import ToolDefinition, ToolKind, ToolResult
+from harnessed.models import ModelRequest, ToolDefinition, ToolKind, ToolResult
 from harnessed.runtime.plugin import Plugin, PluginConfig
 from harnessed.sessions import SessionContext
 from harnessed.tools import ToolError, ToolSpec
 from harnessed.tools.decorator import declare_tool
+
+from .ranking import rank_tools
 
 type ToolSearchFunction = Callable[
     [Sequence[str], Sequence[ToolDefinition]], Sequence[str] | Awaitable[Sequence[str]]
@@ -21,14 +22,14 @@ type SearchQueries = Annotated[
     Field(
         min_length=1,
         description=(
-            "Words likely to appear in the names or descriptions of the tools you need. "
+            "Words likely to appear in the names, descriptions or parameters of the tools "
+            "you need, such as 'weather forecast'. "
             "Each query is matched on its own and the matches are combined."
         ),
     ),
 ]
 
 _SEARCH_TOOL = "search_tools"
-_TOKEN = re.compile(r"[a-z0-9]+")
 
 
 class ToolSearchConfig(PluginConfig):
@@ -44,17 +45,20 @@ class ToolSearch(Plugin[ToolSearchConfig], slot="tool_search"):
     declarations already sent. A revealed tool stays revealed until compaction
     summarizes the search result.
 
-    ``search`` replaces the default keyword match over names and descriptions. It
-    receives the queries and the deferred definitions and returns the names of the
-    matching tools, most relevant first. A synchronous function runs on the event
-    loop; names that are not deferred tools of the session are ignored.
+    The default search ranks each query with BM25 over the tools' names,
+    descriptions and parameter names, and interleaves the per-query rankings.
+    ``search`` replaces it. It receives the queries and the deferred definitions
+    and returns the names of the matching tools, most relevant first. A
+    synchronous function runs on the event loop; names that are not deferred tools
+    of the session are ignored. Either way, tools that are not revealed yet come
+    before revealed ones within the ``max_results`` limit.
     """
 
     context = needs(SessionContext)
 
     def __init__(self, *, search: ToolSearchFunction | None = None, max_results: int = 5) -> None:
         super().__init__(config=ToolSearchConfig(max_results=max_results))
-        self.search = search if search is not None else _keyword_search
+        self.search = search if search is not None else rank_tools
 
     @declare_tool(
         ToolSpec(name=_SEARCH_TOOL, readonly=True, parallel=True, kind=ToolKind.TOOL_SEARCH)
@@ -68,12 +72,16 @@ class ToolSearch(Plugin[ToolSearchConfig], slot="tool_search"):
         """
         if not any(query.strip() for query in queries):
             raise ToolError("Provide at least one non-empty search query")
-        corpus = {tool.name: tool for tool in self.context.tools.values() if tool.deferred}
+        tools = tuple(self.context.tools.values())
+        corpus = {tool.name: tool for tool in tools if tool.deferred}
         result = self.search(queries, tuple(corpus.values()))
         found = await result if inspect.isawaitable(result) else result
         if isinstance(found, str):
             raise TypeError("A tool search function must return a sequence of tool names")
-        names = tuple(dict.fromkeys(name for name in found if name in corpus))
+        matches = dict.fromkeys(name for name in found if name in corpus)
+        history = ModelRequest(self.context.messages, tools)
+        revealed = set(history.revealed_tools)
+        names = tuple(sorted(matches, key=lambda name: name in revealed))
         names = names[: self.config.max_results]
         if not names:
             return ToolResult("No matching tools found.")
@@ -82,18 +90,3 @@ class ToolSearch(Plugin[ToolSearchConfig], slot="tool_search"):
             f"Found {len(names)} tools. You can call them from the next step on:\n{lines}",
             revealed_tools=names,
         )
-
-
-def _keyword_search(queries: Sequence[str], tools: Sequence[ToolDefinition]) -> list[str]:
-    """Rank tools by how many query words appear in their name or description."""
-    terms = _tokens(" ".join(queries))
-    scored = [
-        (len(terms & _tokens(f"{tool.name} {tool.description}")), index, tool.name)
-        for index, tool in enumerate(tools)
-    ]
-    ranked = sorted((-score, index, name) for score, index, name in scored if score > 0)
-    return [name for _, _, name in ranked]
-
-
-def _tokens(text: str) -> set[str]:
-    return set(_TOKEN.findall(text.lower()))

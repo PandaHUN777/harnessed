@@ -67,11 +67,28 @@ that calls a deferred tool it has not searched for runs it normally.
 Without `ToolSearch` in the session, deferred tools are sent in full like any
 other tool, so marking a tool never makes it unreachable.
 
+Keep the few tools an agent uses in most conversations undeferred. Each search
+costs the model a step, and a tool it needs anyway is cheaper to declare up
+front. Deferral pays off for large catalogs of tools that any one conversation
+needs only some of. Clear names and descriptions matter more than usual: they are
+all the search can match on.
+
 ## Replacing the search
 
-The default search ranks deferred tools by how many query words appear in their
-name or description and returns at most `max_results=5` names. Pass `search=` to
-use your own ranking, for example embeddings:
+The default search ranks each query on its own with BM25 over the deferred tools'
+names, descriptions and parameter names and descriptions. A word in the name
+weighs more than one in the description, and a word most tools share weighs less
+than a rare one. Names are split at underscores and camelCase, common English
+plurals match their singular, and function words such as "the" are ignored.
+Matches far below a query's best one are left out, so a word shared by chance
+does not fill the result.
+
+The per-query rankings are interleaved, so every query contributes its best match
+before any query its second best. Tools that are not revealed yet come before
+revealed ones, and at most `max_results=5` names are returned.
+
+The ranking is lexical: it finds `weather_forecast` for "forecast" but not for
+"will it rain". Pass `search=` to use your own ranking, for example embeddings:
 
 ```python
 from collections.abc import Sequence
