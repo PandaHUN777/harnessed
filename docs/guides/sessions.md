@@ -341,6 +341,12 @@ nested SDK documents. A store that returns snapshot and journal documents via
 `StoredSession` uses the same readers. Opening current-format data takes the
 ordinary typed JSON validation path. Reading performs no storage writes.
 
+Sessions written by Harnessed 0.31.0 open directly in 0.32.0. Upgrade session and
+standalone audit-event readers before switching writers to 0.32.0. The earlier
+reader rejects the added fields in tool results, tool messages and recorded
+tool definitions when those fields are present. The document versions stay
+the same. See the [upgrade notes](../../CHANGELOG.md#upgrade-from-0310).
+
 To reopen a full checkpoint written by Harnessed 0.28, pass the decoded value
 directly to `agent.session(state=...)`. For example, if the saved turn was paused:
 

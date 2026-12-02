@@ -5,31 +5,49 @@ change in minor releases before 1.0. See the
 [compatibility policy](docs/releases.md).
 Version-specific breaking changes and upgrade instructions are recorded below.
 
-## Unreleased
+## 0.32.0 (Unreleased)
 
 ### Added
 
-- Tool search keeps large tool sets out of the context without breaking the
-  prompt cache. `@tool(deferred=True)` and `MCP(..., deferred=True)` declare
-  tools without their schemas. `ToolSearch` from `harnessed.plugins` adds a
-  `search_tools` tool whose results reveal them from the next step on. The
-  PydanticAI adapter sends the reveal as the provider's native tool search
-  where one exists, so `tools` stays identical across requests, and appends the
-  tool otherwise. Compaction resets the reveals it summarizes. The default
-  search ranks each query with BM25 over tool names, descriptions and
-  parameters; `ToolSearch(search=...)` replaces it. See
+- `ToolSearch` from `harnessed.plugins` lets the model discover tool schemas on
+  demand. Mark tools with `@tool(deferred=True)` or `MCP(..., deferred=True)`.
+  Results from `search_tools` reveal matching tools from the next step on.
+  The PydanticAI adapter records reveals in provider history on Anthropic and
+  supported OpenAI Responses models, keeping `tools` stable. Other providers
+  receive each newly revealed schema in `tools`. Compaction resets the reveals
+  it summarizes. The default search ranks each query with BM25 over tool names,
+  descriptions and parameters. Pass `ToolSearch(search=...)` to override it. See
   [tool search](docs/guides/tool-search.md).
 - `ToolDefinition.deferred`, `ToolDefinition.kind` with `ToolKind`,
   `ToolResult.revealed_tools`, `ToolMessage.revealed_tools`,
   `ModelRequest.revealed_tools` and `ModelRequest.tool_search` describe tool
   search to custom `Model` implementations.
 
+### Changed
+
+- Experimental `Extensions.list_extensions()` includes an absolute `path` for
+  each source file. Use `path` with file tools and keep passing `name` to
+  `load_extension()`. See the [extensions guide](docs/guides/extensions.md).
+- The README now links to the [documentation index](docs/index.md) for SDK guides
+  and examples.
+
+### Fixed
+
+- OpenAI Responses receives a matching tool search output when a search fails
+  or is denied, so the model can continue with no tools revealed by that result.
+
 ### Upgrade from 0.31.0
 
-- Existing persisted sessions need no migration and keep their format
-  versions. Tool results and tool messages written before this release decode
-  with an empty `revealed_tools`. Upgrade readers before writers in a staged
-  rollout: `0.31.0` rejects the new field in stored tool results and messages.
+- Existing persisted sessions open with 0.32.0 without a migration. Older tool
+  results and messages default to an empty `revealed_tools`. Older tool
+  definitions default to `deferred=False` and `kind=ToolKind.FUNCTION`.
+- Upgrade all session and audit readers before writers in a staged rollout.
+  0.31.0 rejects the new fields in tool results, messages and recorded tool
+  definitions, including default values written when tool search is unused.
+  Keep a pre-upgrade copy of persisted data available for rollback. See the
+  [session migration guide](docs/guides/sessions.md#read-compatibility-and-offline-migration).
+- Consumers that validate the experimental `list_extensions()` response
+  against a fixed schema should accept the new string field `path`.
 
 ## 0.31.0 (2026-11-29)
 

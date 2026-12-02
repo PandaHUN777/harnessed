@@ -5,9 +5,9 @@ on every request. With a few dozen tools that is fine. With several MCP servers
 the definitions take a growing share of the context, and the model chooses worse
 among many similar tools.
 
-Tool search sends a tool's schema only once the model asks for it, without
-breaking the provider's prompt cache. Mark the tools that may wait as deferred
-and add `ToolSearch`:
+Tool search makes a deferred schema visible to the model after a matching
+search. With native provider support, this keeps the request's tool list stable
+for prompt caching. Mark tools that may wait as deferred and add `ToolSearch`:
 
 ```python
 from harnessed import Agent, Plugin, tool
