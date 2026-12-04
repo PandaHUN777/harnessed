@@ -1,13 +1,11 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
-from types import MethodType
 from typing import Any
 
 from harnessed.kernel import PluginBase, binding_plan
 
 from .arguments import ToolArguments
-from .overrides import callback_override
 
 
 @dataclass(frozen=True)
@@ -66,7 +64,14 @@ def tool_name(value: Callable | ToolReference) -> str:
     return tool_reference(value).name
 
 
-def declared_arguments(reference: ToolReference) -> ToolArguments:
+def call_arguments(reference: ToolReference, arguments: dict) -> dict:
+    """Validate scripted arguments and leave omitted defaults to the mounted tool."""
+    form = _declared_arguments(reference)
+    form.parse(arguments)
+    return arguments
+
+
+def _declared_arguments(reference: ToolReference) -> ToolArguments:
     """Build the static argument model before activation-specific parameter fields."""
     plan = binding_plan(reference.declaration)
     parameters = list(plan.signature.parameters.values())
@@ -84,13 +89,3 @@ def declared_arguments(reference: ToolReference) -> ToolArguments:
         injected=plan.dependencies,
         params=spec.params,
     )
-
-
-def call_arguments(reference: ToolReference, arguments: dict) -> dict:
-    """Validate scripted arguments and leave omitted defaults to the mounted recipe."""
-    form = declared_arguments(reference)
-    if reference.owner is not None:
-        callback = MethodType(reference.declaration, reference.owner)
-        form = form.configured(callback_override(callback), tool_name=reference.name)
-    form.parse(arguments)
-    return arguments

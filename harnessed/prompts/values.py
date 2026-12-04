@@ -116,7 +116,7 @@ class SystemPrompt:
 @dataclass(frozen=True, slots=True)
 class PromptContribution:
     name: str
-    instructions: Callable[[], SystemPrompt] | None = None
+    instructions: Callable[[], str | SystemPrompt] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,6 +183,8 @@ def _contributed_entries(contribution: PromptContribution) -> list[PromptEntry]:
     if provider is None:
         return []
     block = provider()
+    if isinstance(block, str):
+        block = SystemPrompt(block)
     if not isinstance(block, SystemPrompt):
-        raise TypeError(f"{contribution.name}.instructions() must return a SystemPrompt")
+        raise TypeError(f"{contribution.name}.instructions() must return text or a SystemPrompt")
     return _flatten(block, f"{contribution.name}.instructions")

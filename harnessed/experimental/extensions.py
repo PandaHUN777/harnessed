@@ -113,7 +113,7 @@ class Extensions(Plugin[ExtensionsConfig], slot="extensions"):
                     "The file must define exactly one harnessed.Plugin subclass whose "
                     "constructor takes no arguments and which declares no custom events. "
                     "Its @tool methods are your tools from the next step on, and the "
-                    "SystemPrompt its instructions() method returns is added to your "
+                    "text its instructions() method returns is added to your "
                     "instructions. Loading a name again replaces the loaded version; a file "
                     "that fails to import leaves the loaded version in place. Call "
                     "unload_extension to remove an extension you no longer need. Start "

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager
 from copy import copy
 from dataclasses import replace
@@ -36,14 +36,10 @@ from harnessed.prompts import SystemPrompt
 from harnessed.prompts.values import PromptContribution
 from harnessed.skills import SkillContribution, SkillRegistry, SkillSource
 from harnessed.tools import (
-    Param,
-    ToolOverride,
-    ToolReference,
     ToolRegistry,
     ToolSpec,
     activation_tool,
 )
-from harnessed.tools.references import declared_arguments, tool_reference
 
 
 @runtime_checkable
@@ -109,7 +105,6 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
         if not config.model_config.get("frozen"):
             raise TypeError("Plugin Config models must be frozen; inherit PluginConfig")
         self.config = config
-        self._tool_overrides: dict[Callable[..., Any], ToolOverride] = {}
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -139,31 +134,11 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
         object.__setattr__(instance, "config", self.config)
         return instance
 
-    def with_tool(
-        self,
-        tool: Callable[..., Any] | ToolReference,
-        *,
-        description: str | None = None,
-        parameters: Mapping[str, Param] | None = None,
-    ) -> Self:
-        """Return a recipe copy with updated settings for one declared tool."""
-        configured: Self = self._configured_copy()
-        ref = self._declared_reference(tool)
-        settings = self.tool_override(ref.declaration).updated(description, parameters)
-        if settings.parameters:
-            form = declared_arguments(ref)
-            form.configured(settings, tool_name=f"{type(self).__name__}.{ref.name}")
-        configured._tool_overrides = self._tool_overrides | {ref.declaration: settings}
-        return configured
-
-    def tool_override(self, declaration: Callable[..., Any]) -> ToolOverride:
-        """Read the settings for a tool declaration on this recipe."""
-        return self._tool_overrides.get(declaration, ToolOverride())
-
-    def instructions(self) -> SystemPrompt:
+    def instructions(self) -> str | SystemPrompt:
         """Return pure configuration-derived content, collected once per selected recipe.
 
         Override this single method to provide a complete instruction block.
+        Return text for a single paragraph, or a SystemPrompt for titled sections.
         Session-owned files and factories may be returned as Instructions values.
         """
         return SystemPrompt()
@@ -210,19 +185,6 @@ class Plugin[ConfigT: BaseModel](KernelPlugin):
         This method is skipped when setup fails; register partial-acquisition
         cleanup immediately with scope.enter(), effect() or register().
         """
-
-    def _declared_reference(self, tool: Callable[..., Any] | ToolReference) -> ToolReference:
-        reference = tool_reference(tool)
-        declarations = (
-            member
-            for _, member in inspect.getmembers_static(type(self))
-            if callable(member) and isinstance(getattr(member, "_harnessed_tool", None), ToolSpec)
-        )
-        if reference.declaration not in declarations or (
-            reference.owner is not None and reference.owner is not self
-        ):
-            raise ValueError(f"Tool {reference.name!r} does not belong to this plugin recipe")
-        return tool_reference(reference.declaration)
 
     def _configured_copy(self) -> Self:
         if self.recipe is not self:
