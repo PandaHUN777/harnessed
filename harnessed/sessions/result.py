@@ -141,7 +141,7 @@ def _result_from_events(
         ):
             reason = StopReason.END
     return RunResult(
-        final.message.text if final else "",
+        final.message.answer_text if final else "",
         events,
         turn.usage if turn is not None else recorded_usage(events),
         reason,

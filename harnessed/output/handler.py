@@ -96,7 +96,9 @@ class OutputHandler:
                 raise ValueError("Tool arguments must be a valid JSON object")
             if schema.mode == OutputMode.TOOL and not outputs:
                 raise ValueError("Use final_answer to return the declared response")
-            value, data = compiled.parse(dict(outputs[0].arguments) if outputs else response.text)
+            value, data = compiled.parse(
+                dict(outputs[0].arguments) if outputs else response.answer_text
+            )
         except Exception as error:
             # Feed arbitrary application-validator failures into output correction.
             note = str(error) if ordinary or len(outputs) > 1 else validation_note(error)
