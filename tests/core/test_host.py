@@ -8,7 +8,6 @@ import pytest
 from harnessed import (
     Agent,
     AgentBinder,
-    AgentLoop,
     Approvals,
     Decision,
     Harness,
@@ -16,6 +15,7 @@ from harnessed import (
     Plugin,
     PluginScope,
     PluginValidation,
+    ReActLoop,
     Service,
     Session,
     SessionRunner,
@@ -64,7 +64,7 @@ async def test_two_hosts_bind_one_definition_and_keep_each_activation_local():
         assert a.plugin(Cached) is not b.plugin(Cached)
         assert a.plugin(Cached).cache is b.plugin(Cached).cache is first[Cache] is primary
         assert c.plugin(Cached).cache is secondary
-        local = Harness(AgentLoop(), ScriptedModel([]), Service(Cache, override), Cached())
+        local = Harness(ReActLoop(), ScriptedModel([]), Service(Cache, override), Cached())
         async with first.bind(local).session() as other:
             assert other.plugin(Cached).cache is override
             assert b.plugin(Cached).cache is primary
@@ -76,7 +76,7 @@ async def test_two_hosts_bind_one_definition_and_keep_each_activation_local():
 
 async def test_host_plugin_binds_a_worker_during_setup_and_observes_its_sessions():
     events = []
-    worker = Harness(AgentLoop(), ScriptedModel(["done"]), Cached())
+    worker = Harness(ReActLoop(), ScriptedModel(["done"]), Cached())
 
     class Workers(Plugin):
         binder = needs(AgentBinder)

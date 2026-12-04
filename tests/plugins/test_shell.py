@@ -4,7 +4,7 @@ import sys
 import pytest
 from pydantic import ValidationError
 
-from harnessed import Agent, AgentLoop
+from harnessed import Agent, ReActLoop
 from harnessed.models import ToolCall
 from harnessed.plugins import LocalWorkspace, WorkspaceBackends
 from harnessed.plugins.shell import LocalShell, ProcResult, Shell, ShellBackend
@@ -125,7 +125,7 @@ async def test_shell_command_deadline_overrides_the_generic_tool_timeout(tmp_pat
     async with Agent(
         model=ScriptedModel([]),
         plugins=[workspace, shell],
-        loop=AgentLoop(tool_timeout_seconds=0.01),
+        loop=ReActLoop(tool_timeout_seconds=0.01),
     ).session() as session:
         registry = session.scope[ToolRegistry]
         result = await registry.execute(

@@ -6,12 +6,12 @@ from pydantic import BaseModel, TypeAdapter
 
 from harnessed import (
     Agent,
-    AgentLoop,
     Approvals,
     Compaction,
     Context,
     Decision,
     Plugin,
+    ReActLoop,
     Session,
     tool,
 )
@@ -209,7 +209,7 @@ async def test_output_corrections_have_their_own_counter_and_durable_request_cor
     notifications = []
     async with Agent(
         model=ScriptedModel([[ModelChunk(tool_call=call)] for call in responses]),
-        loop=AgentLoop(output_retries=1),
+        loop=ReActLoop(output_retries=1),
     ).session() as session:
         session_audit = Audit(session)
         if exhausted:
@@ -289,7 +289,7 @@ async def test_tool_steps_do_not_count_as_retries_and_new_groups_use_the_remaini
     ]
     async with Agent(
         model=ScriptedModel([[ModelChunk(tool_call=call)] for call in calls]),
-        loop=AgentLoop(output_retries=2),
+        loop=ReActLoop(output_retries=2),
         approvals=Approvals(default=Decision.ALLOW),
         plugins=[Tools()],
     ).session() as session:

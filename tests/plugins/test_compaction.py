@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from harnessed import Agent, AgentLoop, Compaction, Context, Plugin, hook, tool
+from harnessed import Agent, Compaction, Context, Plugin, StepLimit, hook, tool
 from harnessed.context import ContextState, at_ratio, every_turns
 from harnessed.context.compaction import Summary
 from harnessed.errors import ConfigError, ContextLengthExceeded, SessionStateError
@@ -518,9 +518,9 @@ async def test_context_retry_is_bounded_and_requires_a_safe_smaller_request(case
         if case == "no-policy"
         else Compaction(trigger=lambda state: False, summarizer=brief, keep_last_steps=1)
     )
-    loop = AgentLoop(max_steps=1) if case == "step-limit" else None
+    plugins = [StepLimit(max_steps=1)] if case == "step-limit" else []
     async with Agent(
-        model=model, context=Context(compaction=compaction), loop=loop
+        model=model, context=Context(compaction=compaction), plugins=plugins
     ).session() as session:
         session_audit = Audit(session)
         if case != "no-history":

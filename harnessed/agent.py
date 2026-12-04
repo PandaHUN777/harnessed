@@ -6,11 +6,11 @@ from harnessed.errors import ConfigError
 from harnessed.models import Model
 from harnessed.models.pydantic_ai import PydanticAIModel
 from harnessed.prompts import SystemPrompt
-from harnessed.runtime.agent_loop import AgentLoop
 from harnessed.runtime.composition import PluginValidation
 from harnessed.runtime.harness import Harness
 from harnessed.runtime.loop import Loop
 from harnessed.runtime.plugin import Plugin
+from harnessed.runtime.react_loop import ReActLoop
 from harnessed.skills.tools import SkillTools
 
 # A covariant sequence lets lists of concrete plugin types be nested.
@@ -40,9 +40,9 @@ class Agent(Harness):
         plugin_validation: PluginValidation = PluginValidation.ERROR,
     ) -> None:
         if loop is None:
-            loop = AgentLoop()
+            loop = ReActLoop()
         if not isinstance(loop, Loop):
-            raise ConfigError("loop must be a Loop such as AgentLoop")
+            raise ConfigError("loop must be a Loop such as ReActLoop")
         self.loop = loop
         self.model = _resolve_model(model)
         if context is None:

@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import override
 
-from harnessed import Agent, AgentLoop, Plugin, PluginScope, needs, tool
+from harnessed import Agent, Plugin, PluginScope, ReActLoop, needs, tool
 from harnessed.events import ToolCallFinishedEvent
 from harnessed.models import ModelChunk, Role, ToolCall
 from harnessed.plugins import Filesystem, LocalWorkspace
@@ -39,7 +39,7 @@ async def independent_calls():
     model = ScriptedModel([[ModelChunk(tool_call=call) for call in calls], "Lookups finished."])
     async with Agent(
         model=model,
-        loop=AgentLoop(max_parallel_tools=3),
+        loop=ReActLoop(max_parallel_tools=3),
         plugins=[tools],
     ).session() as session:
         result = await session.run("Look up records 0, 1 and 2.")

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import assert_type
 
-from harnessed import AgentLoop, FinalStepPolicy, Plugin, tool
+from harnessed import FinalStepPolicy, Plugin, StepLimit, tool
 from harnessed.hooks import ExecuteTool, Next, PreStep, ReviewToolResult, ToolPolicy
 from harnessed.kernel import hook
 from harnessed.models import ToolResult
@@ -22,7 +22,7 @@ class AuditTag:
 
 
 assert_type(ToolMetadata((AuditTag("workspace"),)).get(AuditTag), AuditTag | None)
-AgentLoop(final_step=FinalStepPolicy.SUMMARIZE)
+StepLimit(max_steps=8, final_step=FinalStepPolicy.SUMMARIZE)
 
 
 class Tools(Plugin):
@@ -60,7 +60,9 @@ assert_type(Param(default=0.15, le=1), Param)
 def inspect_hooks(policy: ToolPolicy, review: ReviewToolResult, step: PreStep) -> None:
     assert_type(policy.tool, ToolInfo | None)
     assert_type(review.tool, ToolInfo | None)
-    assert_type(step.progress.max_steps, int)
-    assert_type(step.progress.remaining_steps, int)
-    assert_type(step.progress.is_last_step, bool)
-    assert_type(step.progress.is_final_step, bool)
+    if step.budget is None:
+        return
+    assert_type(step.budget.max_steps, int)
+    assert_type(step.budget.remaining_steps, int)
+    assert_type(step.budget.is_last_step, bool)
+    assert_type(step.budget.is_final_step, bool)

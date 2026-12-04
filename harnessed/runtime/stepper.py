@@ -24,9 +24,9 @@ from harnessed.events import (
     SystemMessageEvent,
     TurnEndedEvent,
     TurnOutcome,
+    TurnStartedEvent,
     UserMessageEvent,
 )
-from harnessed.events.turn import FinalStepPolicy
 from harnessed.kernel import Scope
 from harnessed.models import (
     AssistantMessage,
@@ -47,15 +47,14 @@ from harnessed.sessions.context import PendingObservations, SessionContext
 from harnessed.sessions.log import SessionLog
 from harnessed.tools import ToolRegistry
 
-from .control import SessionControl
 from .executor import ToolExecutor
 from .hooks import (
     OutputDecision,
     PrepareOutput,
     PrepareRequest,
     PreStep,
+    StepBudget,
     StepDecision,
-    TurnProgress,
 )
 from .options import StepSettings
 from .respond import ModelResponder
@@ -68,7 +67,6 @@ class StepRunner:
         scope: Scope,
         log: SessionLog,
         options: StepSettings,
-        control: SessionControl,
         outputs: OutputHandler,
         tools: ToolExecutor,
         responder: ModelResponder,
@@ -78,7 +76,6 @@ class StepRunner:
         self.scope = scope
         self.log = log
         self.options = options
-        self.control = control
         self.outputs = outputs
         self.tools = tools
         self._responder = responder
@@ -86,39 +83,33 @@ class StepRunner:
         self.observations = observations
         self._retries = RequestRetries(log, options)
 
-    async def run(self, progress: TurnProgress, settings: GenerationSettings) -> bool:
-        await self.control.checkpoint()
-        await self.scope.settle()
-        if not await self._start_step(progress):
+    async def run(self, start: TurnStartedEvent, step: int, *, budget: StepBudget | None) -> bool:
+        if not await self._start_step(start.turn_id, step, budget=budget):
             return False
-        turn, step, max_steps = progress.turn_id, progress.step, progress.max_steps
-        final = progress.is_final_step
+        turn = start.turn_id
         model = self.scope[Model]
-        request = await self._prepare_request(settings, model=model, progress=progress)
+        request = await self._prepare_request(start.settings, model=model, step=step, budget=budget)
         request_id = uuid4().hex
         record = self._retries.request(request, request_id, model.info)
         try:
             response = await self._request(record, model)
         except ContextLengthExceeded as exceeded:
             await self._recover_context(
-                record, request, exceeded, model=model, turn=turn, step=step, max_steps=max_steps
+                record, request, exceeded, model=model, turn=turn, step=step, budget=budget
             )
             return True
         except BaseException as error:
             await self._retries.finished(record, _failure_outcome(error))
             raise
-        await self._finish_step(
-            record, response, request, turn=turn, step=step, max_steps=max_steps, final=final
-        )
+        await self._finish_step(record, response, request, turn=turn, step=step, budget=budget)
         return True
 
-    async def _start_step(self, progress: TurnProgress) -> bool:
+    async def _start_step(self, turn: str, step: int, *, budget: StepBudget | None) -> bool:
         """Apply PreStep to pending input and record the accepted step input."""
-        turn, step = progress.turn_id, progress.step
         pending = self.log.inbox.for_step(step)
         incoming = tuple(item.message for item in pending)
         decision = await self.scope.dispatch(
-            PreStep(self.context, incoming, progress),
+            PreStep(self.context, incoming, step, budget=budget),
             default=lambda incoming=incoming: StepDecision(incoming),
         )
         if not decision.accepted:
@@ -160,7 +151,7 @@ class StepRunner:
             await self.log.append(event)
 
     async def _prepare_request(
-        self, settings: GenerationSettings, *, model: Model, progress: TurnProgress
+        self, settings: GenerationSettings, *, model: Model, step: int, budget: StepBudget | None
     ) -> ModelRequest:
         """Build the step's model request through hooks, output policy and compaction."""
         request = ModelRequest(
@@ -169,10 +160,10 @@ class StepRunner:
             settings=settings,
         )
         request = await self.scope.dispatch(
-            PrepareRequest(self.context, request, progress),
+            PrepareRequest(self.context, request, step, budget=budget),
             default=lambda request=request: request,
         )
-        final = progress.is_final_step
+        final = budget is not None and budget.is_final_step
         if final:
             request = replace(
                 request,
@@ -218,14 +209,14 @@ class StepRunner:
         model: Model,
         turn: str,
         step: int,
-        max_steps: int,
+        budget: StepBudget | None,
     ) -> None:
         """Let the context strategy reduce history once and schedule a new step, or re-raise."""
         current = self.log.current_turn()
         strategy = self.scope.get(ContextStrategy)
         if (
             strategy is None
-            or step >= max_steps
+            or (budget is not None and budget.is_last_step)
             or any(item.reason == StepOutcome.CONTEXT_LIMIT for item in current.steps)
             or any(isinstance(event, AssistantMessageEvent) for event in current.steps[-1].events)
         ):
@@ -254,13 +245,15 @@ class StepRunner:
         *,
         turn: str,
         step: int,
-        max_steps: int,
-        final: bool,
+        budget: StepBudget | None,
     ) -> None:
         """Validate output, run tools, close the step and settle output corrections."""
         try:
             results, failure = await self.outputs.validate(response, request.output_schema)
-            await self.tools.run(response.tool_calls, results=results, allow_execution=not final)
+            allow_execution = budget is None or not budget.is_final_step
+            await self.tools.run(
+                response.tool_calls, results=results, allow_execution=allow_execution
+            )
         except BaseException as error:
             await self._retries.finished(record, _failure_outcome(error))
             raise
@@ -269,7 +262,7 @@ class StepRunner:
             isinstance(event, OutputValidationFailedEvent) and event.message_id == response.id
             for event in self.log.current_turn().steps[-1].events
         )
-        if invalid and failure is None and self._may_correct_output(step, max_steps=max_steps):
+        if invalid and failure is None and self._may_correct_output(budget):
             if record.retry_kind == RetryKind.CONTEXT_RECOVERY:
                 await self._retries.finished(record, ModelAttemptOutcome.SUCCEEDED)
             await self._retries.scheduled(record, RetryKind.OUTPUT_CORRECTION)
@@ -282,23 +275,20 @@ class StepRunner:
         if failure is not None:
             raise OutputValidationError(f"Structured output retry limit reached: {failure}")
 
-    def _may_correct_output(self, step: int, *, max_steps: int) -> bool:
+    def _may_correct_output(self, budget: StepBudget | None) -> bool:
         """Whether another step and the token budget remain for an output correction."""
         turn = self.log.current_turn()
         limits = turn.start.limits
-        next_is_final = step + 1 == max_steps and turn.start.final_step is FinalStepPolicy.SUMMARIZE
+        if budget is not None and budget.step >= budget.last_tool_step:
+            return False
         return (
-            step < max_steps
-            and not next_is_final
-            and (
-                limits.token_budget is None
-                or sum(
-                    event.usage.total_tokens
-                    for event in turn.events
-                    if isinstance(event, ModelUsageRecordedEvent)
-                )
-                < limits.token_budget
+            limits.token_budget is None
+            or sum(
+                event.usage.total_tokens
+                for event in turn.events
+                if isinstance(event, ModelUsageRecordedEvent)
             )
+            < limits.token_budget
         )
 
     async def _request(self, record: ModelRequestedEvent, model: Model) -> AssistantMessage:

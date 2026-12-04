@@ -4,7 +4,7 @@ import json
 import pytest
 
 from harnessed import Agent as Application
-from harnessed import AgentLoop, Approvals, Decision, Plugin, tool
+from harnessed import Approvals, Decision, Plugin, ReActLoop, StepLimit, tool
 from harnessed.errors import OutputTokenLimit
 from harnessed.events import InboxAddedEvent, InboxMode, TextDeltaEvent
 from harnessed.events.codec import builtin_codec
@@ -103,7 +103,7 @@ async def test_public_max_token_policies_return_typed_stop_reasons_or_fail(
 
     partial = ModelResponse(AssistantMessage("partial"), stop_reason=StopReason.MAX_TOKENS)
     model = ScriptedModel([partial, "complete"])
-    async with Agent(model=model, loop=AgentLoop(on_max_tokens=policy)).session() as session:
+    async with Agent(model=model, loop=ReActLoop(on_max_tokens=policy)).session() as session:
         session_audit = Audit(session)
         if policy == "fail":
             with pytest.raises(OutputTokenLimit, match="output token limit"):
@@ -126,7 +126,8 @@ async def test_step_limit_takes_precedence_over_the_last_model_finish_reason():
     partial = ModelResponse(AssistantMessage("partial"), stop_reason=StopReason.MAX_TOKENS)
     result = await Agent(
         model=ScriptedModel([partial]),
-        loop=AgentLoop(max_steps=1, on_max_tokens=TokenLimitBehavior.CONTINUE),
+        plugins=[StepLimit(max_steps=1)],
+        loop=ReActLoop(on_max_tokens=TokenLimitBehavior.CONTINUE),
     ).run("task")
     assert result.stop_reason is StopReason.MAX_STEPS
     assert not result.completed
@@ -144,7 +145,7 @@ def _tool_steps(count: int) -> list[list[ModelChunk]]:
 
 
 async def test_per_run_step_limit_overrides_the_agent_default_for_one_turn():
-    model = ScriptedModel([*_tool_steps(2), *_tool_steps(1), "done"])
+    model = ScriptedModel([*_tool_steps(2), *_tool_steps(32), "done"])
     async with Application(model=model, plugins=[Looping()]).session() as session:
         limited = await session.run("task", max_steps=2)
         assert limited.stop_reason is StopReason.MAX_STEPS
@@ -152,6 +153,7 @@ async def test_per_run_step_limit_overrides_the_agent_default_for_one_turn():
         assert len(model.requests) == 2
         unlimited = await session.run("again")
         assert unlimited.completed and unlimited.text == "done"
+        assert len(model.requests) == 2 + 33
 
 
 async def test_token_budget_stops_before_the_step_that_would_exceed_it():
@@ -163,7 +165,7 @@ async def test_token_budget_stops_before_the_step_that_would_exceed_it():
         assert not result.completed
         assert len(model.requests) == 2
         start = session_audit.turns[-1].start
-        assert start.limits == TurnLimits(max_steps=32, token_budget=20)
+        assert start.limits == TurnLimits(token_budget=20)
         restored = builtin_codec().decode(json.loads(json.dumps(builtin_codec().encode(start))))
         assert restored == start
 

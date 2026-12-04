@@ -5,11 +5,13 @@ import pytest
 from harnessed import (
     ActiveTurn,
     Agent,
-    AgentLoop,
     Harness,
     Loop,
     Plugin,
+    ReActLoop,
+    StepLimit,
     StepSettings,
+    hook,
     tool,
 )
 from harnessed.errors import ConfigError, PluginConflict
@@ -21,6 +23,7 @@ from harnessed.events import (
     TurnEndedEvent,
     TurnOutcome,
 )
+from harnessed.hooks import BeforeNextStep
 from harnessed.models import ToolStatus, UserMessage
 from harnessed.testing import ScriptedModel, call
 from tests._commits import CommitRecorder
@@ -40,7 +43,7 @@ class SingleStep(Loop):
     """Answer with one model step; tool results are not sent back to the model."""
 
     async def run_turn(self, turn: ActiveTurn) -> None:
-        await turn.start(max_steps=1)
+        await turn.start()
         if await turn.step() is not None:
             await turn.end()
 
@@ -48,14 +51,14 @@ class SingleStep(Loop):
 class Limited(Loop):
     """Step until the model stops calling tools and record the limit each turn ran with."""
 
-    def __init__(self, limits: list[int]) -> None:
+    def __init__(self, limits: list[int | None]) -> None:
         super().__init__()
         self.limits = limits
 
     async def run_turn(self, turn: ActiveTurn) -> None:
-        await turn.start(max_steps=5)
-        self.limits.append(turn.progress.max_steps)
-        while turn.progress.step <= turn.progress.max_steps:
+        start = await turn.start()
+        self.limits.append(start.limits.max_steps)
+        while True:
             step = await turn.step()
             if step is None:
                 return
@@ -66,17 +69,16 @@ class Limited(Loop):
             if not called_tools and await turn.may_stop():
                 await turn.end()
                 return
-        await turn.end(TurnOutcome.MAX_STEPS)
 
 
 class Forgetful(Loop):
     async def run_turn(self, turn: ActiveTurn) -> None:
-        await turn.start(max_steps=1)
+        await turn.start()
 
 
 class RejectSelectedInput(Loop):
     async def run_turn(self, turn: ActiveTurn) -> None:
-        start = await turn.start(max_steps=1)
+        start = await turn.start()
         if start.input_id == _REJECTED_INPUT_ID:
             await turn.end(outcome=TurnOutcome.REJECTED)
         elif await turn.step() is not None:
@@ -85,7 +87,7 @@ class RejectSelectedInput(Loop):
 
 class Unbounded(Loop):
     async def run_turn(self, turn: ActiveTurn) -> None:
-        await turn.start(max_steps=2)
+        await turn.start()
         while await turn.step() is not None:
             pass
 
@@ -159,19 +161,19 @@ def test_the_loop_slot_requires_a_loop():
         Harness(_scripted(), Claimed())
 
 
-def test_a_custom_loop_runs_its_steps_with_the_agent_loop_defaults():
+def test_a_custom_loop_runs_its_steps_with_the_react_loop_defaults():
     assert SingleStep().step_settings == StepSettings()
-    assert AgentLoop().step_settings == StepSettings()
-    configured = AgentLoop(tool_timeout_seconds=5.0, max_parallel_tools=2, output_retries=0)
+    assert ReActLoop().step_settings == StepSettings()
+    configured = ReActLoop(tool_timeout_seconds=5.0, max_parallel_tools=2, output_retries=0)
     assert configured.step_settings == StepSettings(
         tool_timeout_seconds=5.0, max_parallel_tools=2, output_retries=0
     )
 
 
 async def test_a_step_limit_submitted_with_the_input_binds_a_custom_loop():
-    limits: list[int] = []
+    limits: list[int | None] = []
     script = _scripted(call("ping"), "done", call("ping"))
-    harness = Harness(script, Limited(limits), Silent())
+    harness = Harness(script, Limited(limits), Silent(), StepLimit(max_steps=5))
     async with harness.session() as session:
         first = await session.run("ping")
         second = await session.run("ping", max_steps=1)
@@ -186,10 +188,15 @@ async def test_a_step_limit_submitted_with_the_input_binds_a_custom_loop():
 
 
 async def test_a_loop_cannot_step_past_the_limit_of_its_turn():
-    harness = Harness(_scripted(call("ping"), call("ping"), call("ping")), Unbounded(), Silent())
+    harness = Harness(
+        _scripted(call("ping"), call("ping"), call("ping")),
+        Unbounded(),
+        Silent(),
+        StepLimit(max_steps=2),
+    )
     async with harness.session() as session:
-        with pytest.raises(RuntimeError, match="step limit is reached"):
-            await session.run("ping")
+        result = await session.run("ping")
+        assert result.events[-1] == TurnEndedEvent(result.turn_id, TurnOutcome.MAX_STEPS)
         assert session.model_request_count == 2
 
 
@@ -212,3 +219,17 @@ async def test_a_mounted_loop_drives_the_turns_until_it_is_removed():
         result = await session.run("ping")
         assert session.model_request_count == 3
     assert result.text == "done"
+
+
+async def test_plugin_can_end_an_unbounded_custom_loop_before_another_step():
+    class StopAfterTool(Plugin):
+        @hook(BeforeNextStep)
+        def stop(self, event: BeforeNextStep) -> TurnOutcome:
+            assert event.budget is None and event.step == 2
+            return TurnOutcome.STOPPED
+
+    model = _scripted(call("ping"))
+    agent = Agent(model=model, loop=Unbounded(), plugins=[Silent(), StopAfterTool()])
+    result = await agent.run("ping")
+    assert result.events[-1] == TurnEndedEvent(result.turn_id, TurnOutcome.STOPPED)
+    assert len(model.requests) == 1

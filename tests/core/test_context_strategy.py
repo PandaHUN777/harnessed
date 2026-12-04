@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from harnessed import Agent, AgentLoop, Context, ContextStrategy, Harness, Plugin, tool
+from harnessed import Agent, Context, ContextStrategy, Harness, Plugin, ReActLoop, tool
 from harnessed.errors import ConfigError, ContextLengthExceeded, PluginConflict
 from harnessed.events import StepEndedEvent, StepOutcome
 from harnessed.models import Model, ModelChunk, ModelRequest, UserMessage
@@ -57,7 +57,7 @@ def _overflowing_once() -> CallbackModel:
 
 async def test_a_custom_strategy_shapes_every_request():
     model = ScriptedModel(["one", "two", "three"])
-    harness = Harness(model, AgentLoop(), LastMessages(keep=1))
+    harness = Harness(model, ReActLoop(), LastMessages(keep=1))
     assert harness.describe().plugins[-1].provides == (ContextStrategy,)
     async with harness.session() as session:
         for text in ("first", "second", "third"):
@@ -70,7 +70,7 @@ async def test_a_custom_strategy_shapes_every_request():
 async def test_a_strategy_that_recovers_retries_the_turn_with_a_new_step():
     recovered: list[int] = []
     model = _overflowing_once()
-    harness = Harness(model, AgentLoop(), DropOnOverflow(recovered))
+    harness = Harness(model, ReActLoop(), DropOnOverflow(recovered))
     async with harness.session() as session:
         await session.append_message(_user("earlier"))
         result = await session.run("task")
@@ -82,12 +82,12 @@ async def test_a_strategy_that_recovers_retries_the_turn_with_a_new_step():
 
 
 async def test_a_harness_without_a_strategy_compacts_nothing():
-    harness = Harness(ScriptedModel(["one"]), AgentLoop())
+    harness = Harness(ScriptedModel(["one"]), ReActLoop())
     async with harness.session() as session:
         await session.run("first")
         assert await session.compact() is None
         assert len(session.messages) == 2
-    overflowing = Harness(_overflowing_once(), AgentLoop())
+    overflowing = Harness(_overflowing_once(), ReActLoop())
     async with overflowing.session() as session:
         await session.append_message(_user("earlier"))
         with pytest.raises(ContextLengthExceeded):
@@ -98,7 +98,7 @@ async def test_the_default_operations_of_a_strategy_change_nothing():
     class Inert(ContextStrategy):
         pass
 
-    harness = Harness(_overflowing_once(), AgentLoop(), Inert())
+    harness = Harness(_overflowing_once(), ReActLoop(), Inert())
     async with harness.session() as session:
         await session.append_message(_user("earlier"))
         assert await session.compact() is None

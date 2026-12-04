@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from harnessed import Agent as Application
-from harnessed import AgentLoop, Approvals, Inject, Plugin, Service, ToolContext, hook, tool
+from harnessed import Approvals, Inject, Plugin, ReActLoop, Service, ToolContext, hook, tool
 from harnessed.approvals.policy import ApprovalsConfig, ApprovalState
 from harnessed.approvals.responders import Approver, CallbackApprover
 from harnessed.errors import ApprovalUnavailable
@@ -287,9 +287,9 @@ def test_approval_timeout_must_be_finite_and_positive(timeout_seconds):
         ApprovalsConfig(timeout_seconds=timeout_seconds)
 
 
-def test_agent_loop_has_no_second_approval_timeout():
+def test_react_loop_has_no_second_approval_timeout():
     with pytest.raises(TypeError, match="approval_timeout"):
-        AgentLoop(approval_timeout=1)
+        ReActLoop(approval_timeout=1)
 
 
 @pytest.mark.parametrize("timeout_seconds", [0, -1, True, float("nan"), float("inf"), "5"])

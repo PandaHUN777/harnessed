@@ -106,7 +106,7 @@ system prompt store are the fixed vocabulary; keep them out of the list. The tok
 tools are listed plugins that `Agent` places: `TokenEstimates` and `SkillTools` in the `skill_tools`
 slot. Declare `needs(TokenCounter)` on a plugin that counts tokens instead of reading the counter lazily.
 
-A loop subclasses `Loop` and drives a turn through `ActiveTurn` alone. `AgentLoop`
+A loop subclasses `Loop` and drives a turn through `ActiveTurn` alone. `ReActLoop`
 uses no other runtime module, which `tests/test_architecture.py` checks. Add what
 a loop needs as an `ActiveTurn` operation that writes the turn's records itself;
 do not hand a loop the session log. The session reads the loop once per turn.

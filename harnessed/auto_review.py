@@ -18,7 +18,7 @@ from harnessed.models import (
     UserMessage,
 )
 from harnessed.models.values import to_dict
-from harnessed.runtime.agent_loop import AgentLoop
+from harnessed.runtime.react_loop import ReActLoop
 
 _CONVERSATION_BUDGET_CHARS = 12_000
 _TOOL_BUDGET_CHARS = 8_000
@@ -46,7 +46,7 @@ class AutoReview:
         self._agent = Agent(
             model=model,
             instructions=f"{_REVIEW_INSTRUCTIONS}\n\nApplication policy:\n{instructions}",
-            loop=AgentLoop(max_steps=2, output_retries=1),
+            loop=ReActLoop(output_retries=1),
         )
         self._context = context
 
@@ -65,7 +65,7 @@ class AutoReview:
             },
             ensure_ascii=False,
         )
-        result = await self._agent.run(evidence, output=_Verdict)
+        result = await self._agent.run(evidence, output=_Verdict, max_steps=2)
         verdict = result.require_output()
         if verdict.decision is Decision.ASK:
             return None

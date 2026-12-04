@@ -31,7 +31,7 @@ or appears in `result.tool_calls`. Ordinary tools retain their policies and life
 An answer sent alongside ordinary tool calls is rejected; those tools still run once.
 
 Pydantic validates every proposed answer. The default loop permits two correction
-requests; configure `AgentLoop(output_retries=1)` to permit one. The normal
+requests; configure `ReActLoop(output_retries=1)` to permit one. The normal
 `max_steps` limit still applies. Exhausting validation retries raises
 `OutputValidationError` from `harnessed.errors`. Validation feedback names
 invalid fields without echoing their submitted values.
