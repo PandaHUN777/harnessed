@@ -1,5 +1,7 @@
 import asyncio
-from contextlib import AsyncExitStack
+from collections.abc import AsyncGenerator
+from contextlib import AsyncExitStack, asynccontextmanager
+from typing import override
 
 import pytest
 
@@ -15,10 +17,12 @@ from harnessed import (
     PluginScope,
     PluginValidation,
     Service,
+    Session,
     SessionRunner,
     hook,
     needs,
 )
+from harnessed.children import ChildSessionRequest
 from harnessed.errors import (
     HostClosed,
     PluginDependencyError,
@@ -189,6 +193,40 @@ async def test_shutdown_cancels_and_unwinds_a_session_still_opening():
     assert closed == ["session"]
 
 
+async def test_cancelling_session_caller_during_host_shutdown_preserves_startup_rollback():
+    started = asyncio.Event()
+    rolling_back = asyncio.Event()
+    release = asyncio.Event()
+    closed = []
+
+    class Pending(Plugin):
+        async def setup(self, scope: PluginScope) -> None:
+            async def close() -> None:
+                rolling_back.set()
+                await release.wait()
+                closed.append("session")
+
+            scope.effect(close)
+            started.set()
+            await asyncio.Event().wait()
+
+    async with asyncio.timeout(5), AsyncExitStack() as stack:
+        host = await stack.enter_async_context(Host())
+        runner = host.bind(Agent(model=ScriptedModel([]), plugins=[Pending()]))
+        opening = asyncio.create_task(runner.run("work"))
+        await started.wait()
+        shutdown = asyncio.create_task(stack.aclose())
+        try:
+            await rolling_back.wait()
+            opening.cancel()
+        finally:
+            release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await opening
+        await shutdown
+    assert closed == ["session"]
+
+
 async def test_cancelled_host_exit_finishes_turn_and_plugin_cleanup_in_order():
     running = asyncio.Event()
     stopping = asyncio.Event()
@@ -272,3 +310,26 @@ async def test_delegation_opens_an_isolated_child_on_the_same_host():
         result = await session.run("delegate")
         assert result.text == "parent"
         assert session.children[0].text == "child"
+
+
+async def test_hosted_delegation_preserves_a_custom_child_session_override():
+    specialist = Agent(model=ScriptedModel(["custom session"]))
+
+    class CustomWorker(Agent):
+        @override
+        @asynccontextmanager
+        async def child_session(
+            self, request: ChildSessionRequest
+        ) -> AsyncGenerator[Session, None]:
+            async with specialist.child_session(request) as session:
+                yield session
+
+    worker = CustomWorker(model=ScriptedModel(["default session"]))
+    parent = Agent(
+        model=ScriptedModel([call("delegate", agent="worker", task="work"), "parent"]),
+        approvals=Approvals(default=Decision.ALLOW),
+        plugins=[Subagents({"worker": worker})],
+    )
+    async with Host() as host, host.bind(parent).session() as session:
+        await session.run("delegate")
+        assert session.children[0].text == "custom session"

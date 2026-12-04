@@ -5,6 +5,34 @@ change in minor releases before 1.0. See the
 [compatibility policy](docs/releases.md).
 Version-specific breaking changes and upgrade instructions are recorded below.
 
+## 0.33.0 (Unreleased)
+
+### Added
+
+- `Host` owns shared plugin resources across sessions. Bind an `Agent` or
+  `Harness` with `host.bind(definition)` and use the returned `SessionRunner`
+  for `run()`, `session()` and `child_session()`. Each session has its own
+  plugin activations, tools and history and can override services inherited
+  from the host. The host drains its sessions before releasing shared resources.
+- Host plugins can use `needs(AgentBinder)` to bind definitions during setup.
+  `host.describe()` and `runner.describe().host` show the host declarations.
+  See the [Host reference](docs/reference/sdk.md#host).
+
+### Upgrade from 0.32.1
+
+- Continue to use standalone `Agent.run()` or `Agent.session()` as before.
+  To share a resource such as a connection pool, move its provider into
+  `async with Host(...) as host` and open sessions through `host.bind(agent)`
+  while the host is running.
+- In a hosted session, `Subagents` automatically binds configured `Agent` and
+  `Harness` definitions that use the default `child_session()` implementation.
+  Explicit runners and custom factories keep their own session-opening behavior.
+  See the [subagents guide](docs/guides/subagents.md#configure-specialists).
+- Existing session and audit data from 0.32.1 requires no conversion. Reopen a
+  saved session through the same `state=` or `id=` and `store=` arguments on
+  either the definition or its bound runner. See the
+  [session migration guide](docs/guides/sessions.md#read-compatibility-and-offline-migration).
+
 ## 0.32.1 (2026-12-03)
 
 ### Added

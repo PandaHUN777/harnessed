@@ -101,7 +101,10 @@ class Subagents(Plugin[SubagentsConfig]):
         agents = dict(self.agents)
         if binder is not None:
             for name, agent in self.agents.items():
-                if isinstance(agent, Harness):
+                if (
+                    isinstance(agent, Harness)
+                    and type(agent).child_session is Harness.child_session
+                ):
                     agents[name] = binder.bind(agent)
         self._supervisor = ChildSessionSupervisor(
             ChildParent(self.session, self.control, scope), agents, limits
