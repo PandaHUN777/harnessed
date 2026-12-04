@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import replace
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from harnessed.errors import (
     AuthError,
@@ -13,6 +13,7 @@ from harnessed.errors import (
     ProviderUnavailable,
     RateLimited,
 )
+from harnessed.models.assistant_text import AssistantTextBuffer
 from harnessed.models.messages import (
     AssistantMessage,
     ContentPart,
@@ -21,6 +22,8 @@ from harnessed.models.messages import (
     ProviderState,
     Role,
     TextPart,
+    TextPartRef,
+    TextPurpose,
     ToolCall,
     ToolMessage,
     ToolStatus,
@@ -50,9 +53,7 @@ if TYPE_CHECKING:
     from pydantic_ai.native_tools import AbstractNativeTool
 
 
-def history(
-    request: ModelRequest, info: ModelInfo, *, native_search_errors: bool
-) -> list[NativeMessage]:
+def history(request: ModelRequest, info: ModelInfo, *, responses_api: bool) -> list[NativeMessage]:
     from pydantic_ai import messages as native
 
     history: list[NativeMessage] = []
@@ -68,15 +69,21 @@ def history(
         if message.role == Role.ASSISTANT:
             state = message.provider_state
             if state is not None:
-                history.append(_restored_response(message, state, info))
+                history.append(
+                    _restored_response(message, state, info, responses_api=responses_api)
+                )
             else:
-                history.append(_unsigned_response(message, searches))
+                history.append(
+                    _unsigned_response(
+                        message,
+                        searches,
+                        responses_provider=info.provider if responses_api else None,
+                    )
+                )
         elif message.role == Role.SYSTEM:
             history.append(native.ModelRequest([native.SystemPromptPart(message.text)]))
         elif message.role == Role.TOOL:
-            history.append(
-                _tool_return(message, calls, searches, native_search_errors=native_search_errors)
-            )
+            history.append(_tool_return(message, calls, searches, responses_api=responses_api))
         else:
             content = _content(message.content)
             history.append(native.ModelRequest([native.UserPromptPart(content)]))
@@ -133,14 +140,31 @@ def request_parameters(
     return parameters
 
 
-def model_response(response: NativeResponse, info: ModelInfo) -> ModelResponse:
+def text_part_ref(
+    index: int, details: dict[str, Any] | None, *, responses_api: bool
+) -> TextPartRef:
+    purpose = None
+    if responses_api and details is not None:
+        match details.get("phase"):
+            case "commentary":
+                purpose = TextPurpose.PROGRESS
+            case "final_answer":
+                purpose = TextPurpose.ANSWER
+    return TextPartRef(index, purpose)
+
+
+def model_response(
+    response: NativeResponse, info: ModelInfo, *, responses_api: bool
+) -> ModelResponse:
     from pydantic_ai import messages as native
 
-    text, thinking, calls = [], [], []
-    for part in response.parts:
+    text = AssistantTextBuffer()
+    thinking, calls = [], []
+    for index, part in enumerate(response.parts):
         match part:
             case native.TextPart():
-                text.append(part.content)
+                ref = text_part_ref(index, part.provider_details, responses_api=responses_api)
+                text.append(part.content, ref)
             case native.ThinkingPart():
                 thinking.append(part.content)
             case native.ToolCallPart():
@@ -153,13 +177,14 @@ def model_response(response: NativeResponse, info: ModelInfo) -> ModelResponse:
     raw = native.ModelMessagesTypeAdapter.dump_python([response], mode="json")[0]
     if info.provider is None:
         raise ProviderError("PydanticAI responses require a provider identity")
+    content = text.content()
     message = AssistantMessage(
-        "".join(text),
+        content,
         tuple(calls),
         reasoning="".join(thinking),
         provider_state=ProviderState(
             format="pydantic-ai.response",
-            version=1,
+            version=1 if isinstance(content, str) else 2,
             provider=info.provider,
             model=info.name,
             data=raw,
@@ -296,14 +321,14 @@ def _visible_tool(tool: ToolDefinition) -> NativeToolDefinition:
 
 
 def _restored_response(
-    message: AssistantMessage, state: ProviderState, info: ModelInfo
+    message: AssistantMessage, state: ProviderState, info: ModelInfo, *, responses_api: bool
 ) -> NativeResponse:
     """Replay the original signed response, rejecting edits and foreign provider state."""
     from pydantic_ai import messages as native
 
     if (
         state.format != "pydantic-ai.response"
-        or state.version != 1
+        or state.version not in (1, 2)
         or state.provider != info.provider
         or state.model != info.name
     ):
@@ -316,9 +341,13 @@ def _restored_response(
     )[0]
     if not isinstance(restored, native.ModelResponse):
         raise ValueError("Assistant provider state must contain a response")
-    original = model_response(restored, info).message
+    original = model_response(restored, info, responses_api=responses_api).message
+    content = original.content
+    if state.version == 1 and not isinstance(content, str):
+        # Older sessions stored only the concatenation of the native text parts.
+        content = "".join(part.text for part in content)
     if (
-        message.content != original.content
+        message.content != content
         or message.tool_calls != original.tool_calls
         or message.reasoning != original.reasoning
     ):
@@ -329,14 +358,31 @@ def _restored_response(
     return restored
 
 
-def _unsigned_response(message: AssistantMessage, searches: frozenset[str]) -> NativeResponse:
+def _unsigned_response(
+    message: AssistantMessage, searches: frozenset[str], *, responses_provider: str | None
+) -> NativeResponse:
     from pydantic_ai import messages as native
 
     parts: list[native.ModelResponsePart] = []
     # Only native state carries the provider's reasoning signatures. Neutral
     # partial/synthetic reasoning remains in the audit log, never replayed unsigned.
-    if message.text:
-        parts.append(native.TextPart(message.text))
+    if isinstance(message.content, str):
+        if message.content:
+            parts.append(native.TextPart(message.content))
+    else:
+        for part in message.content:
+            purpose = part.ref.purpose
+            if purpose is not None and responses_provider is not None:
+                phase = "commentary" if purpose is TextPurpose.PROGRESS else "final_answer"
+                parts.append(
+                    native.TextPart(
+                        part.text,
+                        provider_name=responses_provider,
+                        provider_details={"phase": phase},
+                    )
+                )
+            elif purpose is not TextPurpose.PROGRESS:
+                parts.append(native.TextPart(part.text))
     for call in message.tool_calls:
         if call.malformed is not None:
             parts.append(native.ToolCallPart(call.name, call.malformed.text, call.id))
@@ -353,7 +399,7 @@ def _tool_return(
     calls: dict[str, str],
     searches: frozenset[str],
     *,
-    native_search_errors: bool,
+    responses_api: bool,
 ) -> NativeRequest:
     from pydantic_ai import messages as native
 
@@ -365,7 +411,7 @@ def _tool_return(
         outcome = "success"
     # Responses pairs a native search call with a native search output even on error.
     # Other providers keep the ordinary error result, which preserves their error signaling.
-    if message.tool_call_id in searches and (outcome == "success" or native_search_errors):
+    if message.tool_call_id in searches and (outcome == "success" or responses_api):
         returned = _search_return(message, outcome=outcome)
         return native.ModelRequest([returned])
     return native.ModelRequest(

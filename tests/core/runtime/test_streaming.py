@@ -27,9 +27,19 @@ from harnessed.events import (
     ToolProgressEvent,
 )
 from harnessed.events.stream import StreamItem, TurnResultEvent
-from harnessed.models import ModelChunk, ModelRequest, StopReason, ToolCall, ToolStatus
+from harnessed.models import (
+    AssistantTextPart,
+    ModelChunk,
+    ModelRequest,
+    StopReason,
+    TextPartRef,
+    TextPurpose,
+    ToolCall,
+    ToolStatus,
+)
 from harnessed.runtime.control import SessionStatus
 from harnessed.runtime.handles import RunHandle, RunStream
+from harnessed.sessions import SessionState
 from harnessed.testing import CallbackModel, ScriptedModel
 from tests._audit import Audit
 
@@ -585,3 +595,58 @@ async def test_slow_stream_consumers_do_not_repeat_validators_after_many_complet
         rest = [event async for event in streams[0]]
         assert isinstance(rest[-1], TurnResultEvent)
         assert rest[-1].result.output.value == 1 and len(validated) == 130
+
+
+@pytest.mark.parametrize(
+    ("purposes", "expected"),
+    [
+        ((TextPurpose.PROGRESS, TextPurpose.ANSWER), "same"),
+        ((None, None), "same\nsame"),
+        ((TextPurpose.PROGRESS, None), "same"),
+        ((TextPurpose.PROGRESS, TextPurpose.PROGRESS), ""),
+    ],
+)
+async def test_text_part_boundaries_survive_buffering_and_select_the_answer(purposes, expected):
+    first, second = TextPartRef(0, purposes[0]), TextPartRef(1, purposes[1])
+    chunks = [
+        ModelChunk(text=text, text_part=part) for part in (first, second) for text in ("sa", "me")
+    ]
+    async with Agent(model=ScriptedModel([chunks])).session() as session:
+        async with session.stream("work") as stream:
+            # Let the producer finish so adjacent deltas coalesce in the event buffer.
+            result = await asyncio.wait_for(stream.result(), timeout=3)
+            deltas = [
+                (event.text_part, event.text)
+                async for event in stream
+                if isinstance(event, TextDeltaEvent)
+            ]
+        assert deltas == [(first, "same"), (second, "same")]
+        assert result.text == expected
+        assert SessionState.from_json(result.state.to_json()) == result.state
+        message = session.last(AssistantMessageEvent)
+        assert message is not None
+        assert message.message.content == (
+            AssistantTextPart("same", ref=first),
+            AssistantTextPart("same", ref=second),
+        )
+
+
+async def test_interrupted_response_retains_partial_text_parts():
+    progress = TextPartRef(0, TextPurpose.PROGRESS)
+    answer = TextPartRef(1, TextPurpose.ANSWER)
+
+    async def interrupted(request: ModelRequest) -> AsyncIterator[ModelChunk]:
+        yield ModelChunk(text="Looking up", text_part=progress)
+        yield ModelChunk(text="Twel", text_part=answer)
+        raise RuntimeError("interrupted")
+
+    async with Agent(model=CallbackModel(interrupted)).session() as session:
+        with pytest.raises(RuntimeError, match="interrupted"):
+            await session.run("work")
+        event = session.last(AssistantMessageEvent)
+        assert event is not None and event.interrupted
+        assert event.message.content == (
+            AssistantTextPart("Looking up", ref=progress),
+            AssistantTextPart("Twel", ref=answer),
+        )
+        assert event.message.answer_text == "Twel"

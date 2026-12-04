@@ -8,8 +8,11 @@ import pytest
 
 from harnessed.models import (
     AssistantMessage,
+    AssistantTextPart,
     GenerationSettings,
     ImageDetail,
+    TextPartRef,
+    TextPurpose,
     ToolCall,
     ToolMessage,
     UserMessage,
@@ -378,7 +381,7 @@ def test_native_models_require_an_explicit_adapter_at_the_agent_boundary():
     "changes",
     [
         {"format": "another-adapter.response"},
-        {"version": 2},
+        {"version": 3},
         {"provider": "another-provider"},
         {"model": "another-model"},
     ],
@@ -1319,3 +1322,118 @@ async def test_providers_without_native_tool_search_receive_revealed_tools_in_fu
         ["local_time", "search_tools"],
         ["local_time", "search_tools", "weather_forecast"],
     ]
+
+
+async def test_responses_phases_survive_request_stream_and_signed_history():
+    pytest.importorskip("openai")
+    import httpx2
+    from pydantic_ai.models.openai import OpenAIResponsesModel
+    from pydantic_ai.providers.openai import OpenAIProvider
+
+    response = _openai_response("checking")
+    first = response["output"][0]
+    first["phase"] = "commentary"
+    second = {
+        **first,
+        "id": "answer",
+        "phase": "final_answer",
+        "content": [{"type": "output_text", "text": "done", "annotations": []}],
+    }
+    response["output"].append(second)
+    bodies = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        if not body.get("stream"):
+            return httpx2.Response(200, json=response)
+        frames = [{"type": "response.created", "response": {**response, "output": []}}]
+        for index, item in enumerate(response["output"]):
+            frames.append(
+                {
+                    "type": "response.output_item.added",
+                    "output_index": index,
+                    "item": {**item, "content": []},
+                }
+            )
+            text = item["content"][0]["text"]
+            for fragment in (text[:2], text[2:]):
+                frames.append(
+                    {
+                        "type": "response.output_text.delta",
+                        "output_index": index,
+                        "content_index": 0,
+                        "item_id": item["id"],
+                        "delta": fragment,
+                    }
+                )
+            frames.append(
+                {"type": "response.output_item.done", "output_index": index, "item": item}
+            )
+        frames.append({"type": "response.completed", "response": response})
+        sse = "".join(
+            f"data: {json.dumps({**frame, 'sequence_number': i})}\n\n"
+            for i, frame in enumerate(frames)
+        )
+        return httpx2.Response(200, text=sse, headers={"content-type": "text/event-stream"})
+
+    request = ModelRequest((UserMessage("work"),))
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as client:
+        provider = OpenAIProvider(api_key="test", http_client=client)
+        model = PydanticAIModel(OpenAIResponsesModel("gpt-6.1-terra", provider=provider))
+        completed = (await model.request(request)).message
+        async with model.stream(request) as stream:
+            deltas = [(chunk.text_part, chunk.text) async for chunk in stream if chunk.text]
+            streamed = stream.response().message
+        progress = TextPartRef(0, TextPurpose.PROGRESS)
+        answer = TextPartRef(1, TextPurpose.ANSWER)
+        assert deltas == [(progress, "ch"), (progress, "ecking"), (answer, "do"), (answer, "ne")]
+        assert (
+            streamed.content
+            == completed.content
+            == (
+                AssistantTextPart("checking", ref=progress),
+                AssistantTextPart("done", ref=answer),
+            )
+        )
+        assert streamed.answer_text == completed.answer_text == "done"
+        state = completed.provider_state
+        assert state is not None
+        assert state.version == 2
+        legacy = replace(
+            completed, content="checkingdone", provider_state=replace(state, version=1)
+        )
+        await model.request(ModelRequest((legacy, UserMessage("continue"))))
+        replayed = [
+            item["phase"] for item in bodies[-1]["input"] if item.get("role") == "assistant"
+        ]
+        assert replayed == ["commentary", "final_answer"]
+        await model.request(
+            ModelRequest((replace(completed, provider_state=None), UserMessage("continue")))
+        )
+        assert [
+            item["phase"] for item in bodies[-1]["input"] if item.get("role") == "assistant"
+        ] == replayed
+        edited = replace(completed, content="checkingdone")
+        with pytest.raises(InvalidRequest, match="differs from its provider state"):
+            await model.request(ModelRequest((edited,)))
+
+
+async def test_other_transports_preserve_text_boundaries_and_own_their_phase_metadata():
+    def respond(messages, info):
+        return native.ModelResponse(
+            [
+                native.TextPart(
+                    "first", provider_name="other", provider_details={"phase": "commentary"}
+                ),
+                native.TextPart("second"),
+            ]
+        )
+
+    model = PydanticAIModel(FunctionModel(respond))
+    message = (await model.request(ModelRequest((UserMessage("work"),)))).message
+    assert message.content == (
+        AssistantTextPart("first", ref=TextPartRef(0)),
+        AssistantTextPart("second", ref=TextPartRef(1)),
+    )
+    assert message.answer_text == "first\nsecond"

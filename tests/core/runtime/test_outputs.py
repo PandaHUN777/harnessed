@@ -16,6 +16,7 @@ from harnessed.events import (
 from harnessed.events.codec import builtin_codec
 from harnessed.models import (
     AssistantMessage,
+    AssistantTextPart,
     Decision,
     Model,
     ModelChunk,
@@ -24,6 +25,8 @@ from harnessed.models import (
     ModelResponse,
     OutputMode,
     StopReason,
+    TextPartRef,
+    TextPurpose,
     ToolCall,
 )
 from harnessed.output.contracts import OutputTypes
@@ -35,6 +38,22 @@ from tests._audit import Audit
 class Triage(BaseModel):
     severity: int
     owner: str
+
+
+async def test_native_json_validation_and_result_use_the_answer_parts():
+    json_answer = '{"severity":2,"owner":"sdk"}'
+    message = AssistantMessage(
+        (
+            AssistantTextPart("Checking.", ref=TextPartRef(0, TextPurpose.PROGRESS)),
+            AssistantTextPart(json_answer, ref=TextPartRef(1, TextPurpose.ANSWER)),
+        )
+    )
+    model = ScriptedModel(
+        [ModelResponse(message)], info=ModelInfo("model", supports_structured_output=True)
+    )
+    result = await Agent(model=model).run("Triage", output=Triage)
+    assert result.require_output() == Triage(severity=2, owner="sdk")
+    assert result.text == json_answer
 
 
 async def test_require_output_returns_the_original_validated_value():

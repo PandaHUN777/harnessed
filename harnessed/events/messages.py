@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from pydantic.dataclasses import dataclass
 
-from harnessed.models import AssistantMessage, Message, StopReason, UserMessage
+from harnessed.models import AssistantMessage, Message, StopReason, TextPartRef, UserMessage
 from harnessed.models.values import VALUE_CONFIG, JSONValue
 
 from .base import DurableEvent, Identifier, TransientEvent
@@ -83,6 +83,7 @@ class TextDeltaEvent(TransientEvent):
     type: Literal[EventKind.TEXT_DELTA] = field(default=EventKind.TEXT_DELTA, kw_only=True)
     message_id: str
     text: str = ""
+    text_part: TextPartRef | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True, slots=True, config=VALUE_CONFIG)

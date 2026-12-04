@@ -8,6 +8,7 @@ from types import TracebackType
 from typing import TYPE_CHECKING, Any, Self
 
 from harnessed.errors import ConfigError
+from harnessed.models.messages import TextPartRef
 from harnessed.models.model import (
     GenerationSettings,
     ModelChunk,
@@ -23,7 +24,14 @@ from harnessed.models.model import (
 )
 from harnessed.models.values import to_dict
 
-from .conversion import history, model_response, model_usage, provider_error, request_parameters
+from .conversion import (
+    history,
+    model_response,
+    model_usage,
+    provider_error,
+    request_parameters,
+    text_part_ref,
+)
 
 if TYPE_CHECKING:
     from pydantic_ai import ModelSettings as NativeSettings
@@ -61,7 +69,7 @@ class PydanticAIModel:
         self.native_tools = _native_tools(native_tools)
         self._generation_settings = _generation_settings(self._native, settings)
         self._info = _model_info(self._native, context_window=context_window)
-        self._native_search_errors = _uses_openai_responses(self._native)
+        self._responses_api = _uses_openai_responses(self._native)
 
     async def __aenter__(self) -> Self:
         await self._native.__aenter__()
@@ -90,12 +98,12 @@ class PydanticAIModel:
             async with self:
                 native = await model_request(
                     self._native,
-                    history(request, self.info, native_search_errors=self._native_search_errors),
+                    history(request, self.info, responses_api=self._responses_api),
                     model_settings=self._settings(request),
                     model_request_parameters=self._parameters(request),
                     instrument=False,
                 )
-                return model_response(native, self.info)
+                return model_response(native, self.info, responses_api=self._responses_api)
         except Exception as error:
             mapped = provider_error(error)
             if mapped is not None:
@@ -127,13 +135,13 @@ class PydanticAIModel:
                 self,
                 model_request_stream(
                     self._native,
-                    history(request, self.info, native_search_errors=self._native_search_errors),
+                    history(request, self.info, responses_api=self._responses_api),
                     model_settings=self._settings(request),
                     model_request_parameters=self._parameters(request),
                     instrument=False,
                 ) as native,
             ):
-                yield _Stream(native, self.info)
+                yield _Stream(native, self.info, responses_api=self._responses_api)
         except Exception as error:
             mapped = provider_error(error)
             if mapped is not None:
@@ -231,8 +239,24 @@ class _ToolPreview:
     arguments: dict[str, Any] | None = None
 
 
+class _TextParts:
+    def __init__(self, *, responses_api: bool) -> None:
+        self._responses_api = responses_api
+        self._refs: dict[int, TextPartRef] = {}
+
+    def reference(
+        self, index: int, details: dict[str, Any] | None, *, start: bool = False
+    ) -> TextPartRef:
+        if start or details is not None:
+            ref = text_part_ref(index, details, responses_api=self._responses_api)
+            if start or ref.purpose is not None:
+                self._refs[index] = ref
+        return self._refs[index]
+
+
 class _Stream:
-    def __init__(self, stream: StreamedResponse, info: ModelInfo) -> None:
+    def __init__(self, stream: StreamedResponse, info: ModelInfo, *, responses_api: bool) -> None:
+        self._responses_api = responses_api
         self._native = stream
         self._info = info
         self._response: ModelResponse | None = None
@@ -258,20 +282,25 @@ class _Stream:
         from pydantic_ai import messages as native
 
         previews: dict[int, _ToolPreview] = {}
+        text_parts = _TextParts(responses_api=self._responses_api)
         async for event in self._native:
             if isinstance(event, native.PartStartEvent):
-                for chunk in _start_chunks(event, previews):
+                for chunk in _start_chunks(event, previews, text_parts):
                     yield chunk
             elif isinstance(event, native.PartDeltaEvent):
-                for chunk in _delta_chunks(event, previews):
+                for chunk in _delta_chunks(event, previews, text_parts):
                     yield chunk
-        self._response = response = model_response(self._native.get(), self._info)
+        self._response = response = model_response(
+            self._native.get(), self._info, responses_api=self._responses_api
+        )
         for call in response.message.tool_calls:
             yield ModelChunk(tool_call=call)
         yield ModelChunk(usage=response.usage, stop_reason=response.stop_reason)
 
 
-def _start_chunks(event: PartStartEvent, previews: dict[int, _ToolPreview]) -> Iterator[ModelChunk]:
+def _start_chunks(
+    event: PartStartEvent, previews: dict[int, _ToolPreview], text_parts: _TextParts
+) -> Iterator[ModelChunk]:
     from pydantic_ai import messages as native
 
     # A start replaces whatever part previously used this index.
@@ -279,7 +308,8 @@ def _start_chunks(event: PartStartEvent, previews: dict[int, _ToolPreview]) -> I
     part = event.part
     match part:
         case native.TextPart():
-            yield ModelChunk(text=part.content)
+            ref = text_parts.reference(event.index, part.provider_details, start=True)
+            yield ModelChunk(text=part.content, text_part=ref)
         case native.ThinkingPart():
             yield ModelChunk(reasoning=part.content)
         case native.ToolCallPart():
@@ -305,13 +335,16 @@ def _start_chunks(event: PartStartEvent, previews: dict[int, _ToolPreview]) -> I
             )
 
 
-def _delta_chunks(event: PartDeltaEvent, previews: dict[int, _ToolPreview]) -> Iterator[ModelChunk]:
+def _delta_chunks(
+    event: PartDeltaEvent, previews: dict[int, _ToolPreview], text_parts: _TextParts
+) -> Iterator[ModelChunk]:
     from pydantic_ai import messages as native
 
     delta = event.delta
     match delta:
         case native.TextPartDelta():
-            yield ModelChunk(text=delta.content_delta)
+            ref = text_parts.reference(event.index, delta.provider_details)
+            yield ModelChunk(text=delta.content_delta, text_part=ref)
         case native.ThinkingPartDelta() if delta.content_delta:
             yield ModelChunk(reasoning=delta.content_delta)
         case native.ToolCallPartDelta():

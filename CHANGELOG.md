@@ -7,6 +7,12 @@ Version-specific breaking changes and upgrade instructions are recorded below.
 
 ## Unreleased
 
+- Assistant messages with multiple text parts or an explicit text purpose can now
+  have tuple `content`. Use `message.text` for the transcript and
+  `message.answer_text` for the answer. Stream consumers can distinguish parts
+  through `TextDeltaEvent.text_part`. Upgrade session readers before writers
+  when rolling this change out across different versions.
+
 - `Agent()` now uses `ReActLoop()` and can run beyond 32 steps. Rename
   `AgentLoop` imports to `ReActLoop` and move `max_steps` and `final_step`
   to a `StepLimit` plugin. To retain the former default, mount
