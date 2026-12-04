@@ -145,7 +145,7 @@ class Scope:
 
     Plugins share their mount's service scope. ``extend()`` creates an isolated
     child which inherits parent services and listeners, with local overrides.
-    All owners in the same tree share one plugin runtime.
+    Extended scopes share one plugin runtime. A fork reconciles its own plugins.
     """
 
     def __init__(self) -> None:
@@ -294,6 +294,19 @@ class Scope:
             )
         )
         self.effect(child.aclose)
+        return child
+
+    def fork(self) -> Self:
+        """Create a caller-owned child with inherited services and listeners.
+
+        Its plugin activations, diagnostics and reconciliation failures are local.
+        Close the fork before its parent; short-lived forks own their cleanup.
+        """
+        self._check_open()
+        child = type(self)()
+        child._scope = _Scope(parent=self._scope, event_bus=EventBus(self._scope.event_bus))
+        detach = self._runtime.follow_changes(child._runtime)
+        child.effect(detach)
         return child
 
     @overload

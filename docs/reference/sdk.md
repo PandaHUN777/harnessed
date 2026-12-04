@@ -339,6 +339,65 @@ tuple contains immutable `PluginDependencyIssue` snapshots with `.plugin`
 and permits later activation. Setup failures still propagate in either mode.
 See [startup validation](../guides/plugins.md#session-startup-validation).
 
+## Host
+
+Use a `Host` when several sessions share a resource such as a connection pool.
+`host.bind(definition)` accepts an `Agent` or a low-level `Harness` and returns a
+`SessionRunner` with the usual `run()`, `session()` and `child_session()` methods.
+Binding is synchronous and side-effect free. The same definition can run standalone
+or against other hosts at the same time.
+
+```python
+from dataclasses import dataclass
+
+from harnessed import Agent, Host, Plugin, Service, needs, tool
+
+
+@dataclass(frozen=True)
+class Products:
+    names: tuple[str, ...]
+
+
+class Catalog(Plugin):
+    products = needs(Products)
+
+    @tool(readonly=True)
+    def list_products(self) -> list[str]:
+        """List the products in the shared catalog."""
+        return list(self.products.names)
+
+
+catalog = Agent(model="openai:gpt-5", plugins=[Catalog()])
+products = Products(("tea", "coffee"))
+async with Host(Service(Products, products)) as host:
+    shop = host.bind(catalog)
+    answer = await shop.run("Which products do you carry?")
+    async with shop.session() as conversation:
+        await conversation.run("Tell me about tea.")
+```
+
+A host takes plugins and nested plugin lists or tuples. Entering it mounts and
+validates them once. Host plugins publish services with `scope.provide()`, own
+resources with `scope.enter()` or `scope.effect()`, and can observe session hooks.
+A session resolves local services first, then host services. Sibling sessions
+have separate tools, plugin activations, event listeners, diagnostics and histories.
+A host hook receives events from every session. Use the event's session identity
+when keeping per-conversation state.
+
+Host plugins that start work can declare `binder = needs(AgentBinder)`, call
+`self.binder.bind(worker)` during setup and use the runner once host startup has
+finished. The built-in `Subagents` plugin binds its configured agent definitions
+to the parent's host. Explicit runners and custom child factories keep their
+own session-opening behavior.
+
+`host[Key]` and `host.get(Key)` expose live services to application code.
+Opening a session or looking up a service outside a running host raises
+`harnessed.errors.HostClosed`. At exit the host stops accepting sessions,
+cancels unfinished session startup, closes live sessions (interrupting active turns),
+then releases its plugins. Normal session exit releases resources immediately.
+`host.describe()` and `runner.describe().host` expose static plugin declarations
+before opening resources. Services provided dynamically in setup resolve at runtime.
+
 ## Harness
 
 `Harness(*plugins, plugin_validation=PluginValidation.ERROR)` opens sessions from
