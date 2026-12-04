@@ -167,6 +167,8 @@ Loaded instructions are ordinary durable tool results. After compaction, the
 session restores them as `skill:<name>` context facts from the log. Reopening a
 session uses the previously loaded instructions for these facts, even if a source
 has changed. A subsequent load reads the new body and updates retained context.
+Retained facts follow the leading system messages, before the conversation, so
+the current user input or tool result keeps its place at the end of the dialogue.
 The facts join a request only while a plugin contributes a skill of that name, so
 instructions do not outlive the tools they describe. Historical results and
 retained facts remain part of the session log.
