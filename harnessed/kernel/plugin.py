@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import AsyncExitStack, suppress
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
@@ -263,6 +263,7 @@ class PluginHandle:
 class PluginRuntime:
     def __init__(self) -> None:
         self._handles: list[PluginHandle] = []
+        self._followers: set[PluginRuntime] = set()
         self.task: asyncio.Task | None = None
         self.dirty = False
         self.errors: list[Exception] = []
@@ -291,7 +292,14 @@ class PluginRuntime:
             and isinstance(instance := handle.instance, kind)
         )
 
+    def follow_changes(self, runtime: PluginRuntime) -> Callable[[], None]:
+        """Notify a fork about inherited binding changes for as long as it is open."""
+        self._followers.add(runtime)
+        return lambda: self._followers.discard(runtime)
+
     def changed(self) -> None:
+        for follower in self._followers:
+            follower.changed()
         self.dirty = True
         for handle in tuple(self._handles):
             if (

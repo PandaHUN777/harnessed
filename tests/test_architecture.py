@@ -200,6 +200,7 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
     assert set(harnessed.__all__) == {
         "ActiveTurn",
         "Agent",
+        "AgentBinder",
         "AgentLoop",
         "Approvals",
         "AutoReview",
@@ -210,6 +211,7 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
         "File",
         "FinalStepPolicy",
         "Harness",
+        "Host",
         "Inject",
         "Instructions",
         "Image",
@@ -222,6 +224,7 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
         "RunResult",
         "Service",
         "Session",
+        "SessionRunner",
         "Skill",
         "SkillSource",
         "SkillTools",

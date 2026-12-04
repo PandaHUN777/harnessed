@@ -1,6 +1,17 @@
 from typing import assert_type
 
-from harnessed import Agent, AgentLoop, ContextStrategy, Harness, Loop, Plugin
+from harnessed import (
+    Agent,
+    AgentBinder,
+    AgentLoop,
+    ContextStrategy,
+    Harness,
+    Host,
+    Loop,
+    Plugin,
+    RunResult,
+    SessionRunner,
+)
 from harnessed.runtime.composition import CompositionDescription, PluginDescription
 from harnessed.testing import ScriptedModel
 
@@ -37,3 +48,11 @@ assert_type(harness.describe(), CompositionDescription)
 assert_type(agent.describe().loop, str | None)
 Harness(AgentLoop(), False)  # ty: ignore[invalid-argument-type]
 Harness(AgentLoop(), iter(configured))  # ty: ignore[invalid-argument-type]
+
+
+async def hosted(host: Host, binder: AgentBinder) -> None:
+    runner = host.bind(agent)
+    assert_type(runner, SessionRunner)
+    assert_type(binder.bind(harness), SessionRunner)
+    assert_type(host[AgentBinder], AgentBinder)
+    assert_type(await runner.run("work", output=int), RunResult[int])
