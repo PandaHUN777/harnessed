@@ -11,8 +11,15 @@ class PromptFeature(Plugin):
         return SystemPrompt(Instructions(title="Usage", text="Use this feature."), None)
 
 
+class TextFeature(Plugin):
+    def instructions(self) -> str:
+        return "Use this feature."
+
+
 feature = PromptFeature()
 assert_type(feature.instructions(), SystemPrompt)
+assert_type(TextFeature().instructions(), str)
+Agent(plugins=[TextFeature()])
 layout = SystemPrompt(format=PromptFormat.MARKDOWN)
 Agent(instructions=layout, plugins=[feature])
 Agent(instructions=layout)
