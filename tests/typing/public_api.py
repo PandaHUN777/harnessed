@@ -3,7 +3,7 @@ from typing import assert_type
 from pydantic import BaseModel
 
 from harnessed import Agent as AppAgent
-from harnessed import AgentLoop, OutputContract, Plugin, ToolContext, tool
+from harnessed import OutputContract, Plugin, StepLimit, ToolContext, tool
 from harnessed.errors import PluginDependencyError
 from harnessed.events import (
     AssistantMessageEvent,
@@ -242,11 +242,11 @@ def plugin_configuration_signatures() -> None:
     agent = AppAgent(plugin_validation=PluginValidation.WARN)
     assert_type(agent.plugin_validation, PluginValidation)
     AppAgent(plugin_validation="ignore")  # ty: ignore[invalid-argument-type]
-    loop = AgentLoop(max_steps=8)
+    loop = StepLimit(max_steps=8)
     assert_type(loop.config.max_steps, int)
     assert_type(Spill(max_files=4).config.max_files, int)
-    AgentLoop(max_steps="8")  # ty: ignore[invalid-argument-type]
-    AgentLoop(max_step=8)  # ty: ignore[unknown-argument]
+    StepLimit(max_steps="8")  # ty: ignore[invalid-argument-type]
+    StepLimit(max_steps=8, max_step=8)  # ty: ignore[unknown-argument]
 
 
 def dependency_diagnostics(scope: Scope, error: PluginDependencyError) -> None:

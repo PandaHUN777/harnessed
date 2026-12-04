@@ -631,12 +631,10 @@ background shell commands or Python execution stacks.
 
 ## Step progress and a reserved summary
 
-`PreStep` and `PrepareRequest` carry a `TurnProgress` from `harnessed.hooks` as
-`event.progress`. It holds the `turn_id`, the current `step`, the effective
-`max_steps` and the turn's `final_step` policy. `remaining_steps` includes the
-current step, `is_last_step` marks the last step, `is_final_step` marks the
-reserved summary step without tools, and `last_tool_step` is the last step that
-still offers tools.
+`PreStep` and `PrepareRequest` expose the current `step`. For bounded turns,
+`event.budget` is a `StepBudget` with the effective limit and final-step policy.
+`remaining_steps` includes the current step. `last_tool_step` accounts for any
+reserved summary. Budget hints can skip unbounded turns.
 
 ```python
 from harnessed import Plugin, hook
@@ -644,17 +642,17 @@ from harnessed.hooks import Next, PrepareRequest
 from harnessed.models import ModelRequest, UserMessage
 
 
-class WrapUp(Plugin):
+class StepBudgetHints(Plugin):
     @hook(PrepareRequest)
     async def _remind(self, event: PrepareRequest, next_: Next[ModelRequest]) -> ModelRequest:
         request = await next_()
-        if event.progress.step == event.progress.last_tool_step:
+        if event.budget is not None and event.step == event.budget.last_tool_step:
             request = request.append_message(UserMessage("This is your last step with tools."))
         return request
 ```
 
 Use `run(..., max_steps=8, token_budget=50_000)` to bound a turn. Token budgets
-count input and output across that turn's model calls. `AgentLoop` can reserve a
+count input and output across that turn's model calls. `StepLimit` can reserve a
 final summary with `FinalStepPolicy.SUMMARIZE`; this produces text and
 `StopReason.MAX_STEPS`, not a validated structured output. See [step limits](../reference/sdk.md).
 

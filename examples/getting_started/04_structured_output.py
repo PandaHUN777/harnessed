@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from harnessed import Agent, AgentLoop
+from harnessed import Agent, ReActLoop
 from harnessed.models import ModelChunk, ToolCall
 from harnessed.testing import ScriptedModel
 
@@ -34,7 +34,7 @@ async def main():
             ],
         ]
     )
-    agent = Agent(model=model, loop=AgentLoop(output_retries=1))
+    agent = Agent(model=model, loop=ReActLoop(output_retries=1))
     async with agent.session() as session:
         result = await session.run("Triage the stale-login bug.", output=Triage)
         report = result.require_output()

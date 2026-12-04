@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from pydantic import BaseModel
 
-from harnessed import Agent, OutputContract, Plugin, tool
+from harnessed import Agent, OutputContract, Plugin, StepLimit, tool
 from harnessed.errors import (
     CommitTimeout,
     ConfigError,
@@ -111,7 +111,10 @@ async def test_session_checkpoint_captures_a_paused_turn_without_a_handler():
     assert len(model.requests) == 2
 
 
-async def test_paused_turn_reopens_without_repeating_tools_and_keeps_limits(recorder):
+@pytest.mark.parametrize("original_limit", [None, 2])
+async def test_paused_turn_reopens_without_repeating_tools_and_keeps_limits(
+    recorder, original_limit
+):
     entered = asyncio.Event()
     release = asyncio.Event()
     executions: list[str] = []
@@ -127,7 +130,7 @@ async def test_paused_turn_reopens_without_repeating_tools_and_keeps_limits(reco
     model = ScriptedModel([call(Work.work), "finished"])
     agent = Agent(model=model, plugins=[Work()])
     async with agent.session(id="paused", store=recorder) as session:
-        handle = await session.submit("Work", max_steps=2)
+        handle = await session.submit("Work", max_steps=original_limit)
         await asyncio.wait_for(entered.wait(), timeout=5)
         pausing = asyncio.create_task(session.pause())
         await asyncio.sleep(0)
@@ -138,11 +141,12 @@ async def test_paused_turn_reopens_without_repeating_tools_and_keeps_limits(reco
         turn_id = turn.id
     with pytest.raises(SessionClosed):
         await handle.result()
-    async with agent.session(state=recorder.latest("paused")) as restored:
+    replacement = Agent(model=model, plugins=[Work(), StepLimit(max_steps=1)])
+    async with replacement.session(state=recorder.latest("paused")) as restored:
         assert restored.status is SessionStatus.PAUSED
         assert restored.model_request_count == 1
         assert restored.log.open_turn.id == turn_id
-        assert restored.log.open_turn.start.limits.max_steps == 2
+        assert restored.log.open_turn.start.limits.max_steps == original_limit
         await restored.resume()
         await asyncio.wait_for(restored.wait_until_idle(), timeout=5)
         assert restored.messages[-1].text == "finished"

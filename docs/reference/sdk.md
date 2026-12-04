@@ -275,7 +275,7 @@ context, system prompt, approvals, loop, skill tools and the supplied `plugins`.
 | approvals | Application approval rules, defaulting to allow |
 | context | A `ContextStrategy`; defaults to `Context()` with the context window, tool output character limit and optional history compaction. A summarization model name is resolved when the agent is built |
 | plugins | Iterable of Plugin instances and nested lists or tuples, flattened in order |
-| loop | A `Loop`; defaults to `AgentLoop()` with step limits, tool execution and output retries |
+| loop | A `Loop`; defaults to `ReActLoop()` with unbounded steps, tool execution and output retries |
 | plugin_validation | ERROR rejects unresolved plugins at session startup; WARN emits PluginDependencyWarning and retains them for later activation |
 | agent.plugins | Flat tuple of every plugin a session mounts: the ones placed for the other arguments, then `plugins` |
 | agent.model, agent.instructions, agent.approvals, agent.context, agent.loop | The values the agent was built from |
@@ -405,13 +405,13 @@ an explicit plugin list. Nested lists and tuples are flattened. List a `Model`
 and a `SystemPrompt` directly as values shared by every session.
 `Harness` has the `plugins`, `prompt`, `describe()`, `session()`, `run()` and
 `child_session()` members listed for `Agent`. Import `Harness`, `SystemPrompt`,
-`AgentLoop`, `Approvals`, `Context`, `TokenEstimates`, `SkillTools` and `Service`
+`ReActLoop`, `Approvals`, `Context`, `TokenEstimates`, `SkillTools` and `Service`
 from `harnessed`.
 
 | Slot | Plugin | Without it |
 | --- | --- | --- |
 | model | A `Model`, or `Service(Model, model)` | The session does not open |
-| loop | A `Loop`, such as `AgentLoop(...)` | `ConfigError` when the harness is built |
+| loop | A `Loop`, such as `ReActLoop(...)` | `ConfigError` when the harness is built |
 | prompt | A `SystemPrompt`; the prompt renderer mounts at its position | The renderer mounts first and renders the plugins' instructions and skills alone |
 | approvals | `Approvals(...)` | Every tool runs |
 | context | A `ContextStrategy`, such as `Context(...)` | No input budget; nothing is compacted and `session.compact()` returns `None`; tool output is limited to 32,000 characters |
@@ -441,17 +441,16 @@ over `Harness`.
 
 A `Loop` is the plugin in the `loop` slot. Import `Loop`, `ActiveTurn` and
 `StepSettings` from `harnessed`. The session reads the loop at the start of each
-turn and calls `run_turn(turn)`. `AgentLoop` is written against this contract.
+turn and calls `run_turn(turn)`. `ReActLoop` is written against this contract.
 See [writing a loop](../guides/plugins.md#write-your-own-loop).
 
 | Member | Behavior |
 | --- | --- |
 | `Loop.run_turn(turn)` | Start the turn, run its steps and record its end. Returning with the turn open raises `RuntimeError` and fails the run |
-| `Loop.step_settings` | The `StepSettings` of this loop's steps, read once per turn; defaults to those of `AgentLoop()` |
+| `Loop.step_settings` | The `StepSettings` of this loop's steps, read once per turn; defaults to those of `ReActLoop()` |
 | `turn.id` | The turn's identifier |
-| `await turn.start(max_steps=..., final_step=FinalStepPolicy.NONE)` | Record and return the `TurnStartedEvent` of the queued turn. A continued turn keeps its recorded start. A step limit submitted with the input takes precedence |
-| `turn.progress` | `TurnProgress` of the next step: its number, the step limit and the final-step policy |
-| `await turn.step()` | Run one model step and return its record, or `None` when a `PreStep` hook rejected the input and ended the turn. Raises `RuntimeError` past the step limit |
+| `await turn.start()` | Record and return the `TurnStartedEvent` of the queued turn. A continued turn keeps its recorded start. A step limit submitted with the input takes precedence |
+| `await turn.step()` | Run one model step and return its record, or `None` when the turn ends through input rejection, a step policy, or its reserved summary |
 | `turn.steps` | The steps recorded so far, including those from before an interruption |
 | `turn.spent_tokens` | Input and output tokens billed so far in the turn |
 | `await turn.may_stop()` | `False` while steered input waits or a `TurnStopping` hook continues the turn |
@@ -472,7 +471,7 @@ with history compaction. See
 | Member | Behavior |
 | --- | --- |
 | `await strategy.prepare(request, model=...)` | Return the `ModelRequest` to send for a step |
-| `await strategy.recover(request, model=...)` | Called after a context overflow when another step remains and no reply has been recorded for the attempt. `True` makes the next step eligible for a retry, and `False` propagates `ContextLengthExceeded`. `AgentLoop` allows one context retry per turn |
+| `await strategy.recover(request, model=...)` | Called after a context overflow when another step remains and no reply has been recorded for the attempt. `True` makes the next step eligible for a retry, and `False` propagates `ContextLengthExceeded`. `ReActLoop` allows one context retry per turn |
 | `await strategy.compact(request, model=...)` | Called for `session.compact()`; returns the recorded `CompactionAppliedEvent` or `None` |
 
 ## Composition
@@ -614,11 +613,11 @@ exceeds `commit_timeout_seconds` raises `CommitTimeout`, and `on_max_tokens=FAIL
 raises `OutputTokenLimit`.
 See [session boundaries and restart behavior](../guides/sessions.md).
 
-Use `AgentLoop` for step limits, parallelism, tool timeouts and output retries.
+Use `StepLimit(max_steps=32)` to restore the previous 32-step default. Use `ReActLoop` for parallelism, tool timeouts and output retries.
 Use `Context` for input tokens, output reserve, tool result length and compaction.
-Per-run `max_steps=` and `token_budget=` narrow execution for a single turn.
+Per-run `max_steps=` and `token_budget=` configure a single turn.
 
-`AgentLoop(final_step=FinalStepPolicy.SUMMARIZE)` reserves the last available
+`StepLimit(max_steps=8, final_step=FinalStepPolicy.SUMMARIZE)` reserves the last available
 step for an action-free text summary. Import `FinalStepPolicy` from
 `harnessed`; the default is `NONE`. The summary returns `MAX_STEPS` with
 `completed=False`, respects per-run limits and produces only `result.text`, even
@@ -788,11 +787,15 @@ from `harnessed` reads `M | None` from a call's raw arguments without raising.
 See [tool call envelopes](../guides/tools.md#tool-call-envelopes) and
 [envelopes for every tool](../guides/tools.md#envelopes-for-every-tool).
 Skipped calls have `ToolStatus.SKIPPED` and retain their model-history pairing.
-`PreStep.progress` and `PrepareRequest.progress` are a frozen `TurnProgress`
+`PreStep` and `PrepareRequest` expose the current `step` and an optional `budget`.
+On bounded turns the budget is a frozen `StepBudget`
 (`turn_id`, `step`, `max_steps`, `final_step`). `max_steps` is the effective turn
 limit; `remaining_steps` includes the current step, `is_last_step` indicates one
 remaining step, `is_final_step` identifies an action-free reserved summary, and
 `last_tool_step` is the last step that offers tools.
+
+`BeforeNextStep` runs before each additional step, including after resume. Return a
+`TurnOutcome` to end the turn or `None` to allow other policies to decide.
 
 `PreStep` runs in the harness before the model call. Its `StepDecision` accepts
 or filters queued input messages; `StepDecision.reject()` ends the turn without

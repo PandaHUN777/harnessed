@@ -45,10 +45,10 @@ Use `PydanticAIModel(native_or_string, context_window=...)` when you need to
 explicitly override context-window metadata. Otherwise the adapter uses the native
 model profile. Unknown windows remain unknown; configure `Context(max_tokens=...)`
 when a budget policy needs an explicit limit. The loop does not assume 128k.
-When both are set, the `AgentLoop` value wins for that agent.
+When both are set, the `ReActLoop` value wins for that agent.
 
 Replacing the `Model` service during a session updates the model name and inferred
-context window for subsequent requests and compaction. An explicit `AgentLoop`
+context window for subsequent requests and compaction. An explicit `ReActLoop`
 context window continues to take precedence; removing the replacement restores
 the previous model's metadata. Model selection belongs to this configured object,
 not to `ModelRequest`. Each `ModelRequestedEvent.model` records the selected
@@ -85,8 +85,8 @@ replacement uses the new model's defaults for subsequent requests.
 The adapter snapshots native model defaults at construction, applies its own
 `GenerationSettings`, then applies per-turn settings. The runtime resolves this
 configuration before compaction, budget checks and request logging. The effective
-limit lives only in `ModelRequest.settings.max_tokens`; `AgentLoop` configures
-execution limits such as `max_steps`, not generation defaults.
+limit lives only in `ModelRequest.settings.max_tokens`; `StepLimit` configures
+the number of model steps, not generation defaults.
 
 Provider-specific options use `GenerationSettings(provider_options={...})`. This
 mapping must contain JSON values, is frozen recursively, and merges by key.

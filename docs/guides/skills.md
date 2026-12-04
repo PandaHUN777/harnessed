@@ -136,9 +136,9 @@ before the first skill is mounted.
 A `Harness` lists the plugin itself:
 
 ```python
-from harnessed import AgentLoop, Harness, SkillTools
+from harnessed import ReActLoop, Harness, SkillTools
 
-harness = Harness(model, AgentLoop(), SkillTools(), Hue())
+harness = Harness(model, ReActLoop(), SkillTools(), Hue())
 ```
 
 Opening a session or mounting a plugin raises `ConfigError` if discovery finds

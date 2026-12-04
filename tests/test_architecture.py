@@ -201,7 +201,7 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
         "ActiveTurn",
         "Agent",
         "AgentBinder",
-        "AgentLoop",
+        "ReActLoop",
         "Approvals",
         "AutoReview",
         "Compaction",
@@ -228,6 +228,7 @@ def test_sdk_root_exports_application_and_plugin_authoring_names_only():
         "Skill",
         "SkillSource",
         "SkillTools",
+        "StepLimit",
         "StepSettings",
         "SystemPrompt",
         "TokenEstimates",
@@ -264,8 +265,8 @@ def test_agent_is_built_from_public_names_only():
 
 
 def test_the_built_in_loop_drives_turns_through_the_loop_contract_only():
-    """AgentLoop has no access a custom Loop lacks, so an application can write its own."""
-    tree = ast.parse((PACKAGE / "runtime" / "agent_loop.py").read_text(encoding="utf-8"))
+    """ReActLoop has no access a custom Loop lacks, so an application can write its own."""
+    tree = ast.parse((PACKAGE / "runtime" / "react_loop.py").read_text(encoding="utf-8"))
     siblings = {
         node.module for node in tree.body if isinstance(node, ast.ImportFrom) and node.level == 1
     }

@@ -5,6 +5,18 @@ change in minor releases before 1.0. See the
 [compatibility policy](docs/releases.md).
 Version-specific breaking changes and upgrade instructions are recorded below.
 
+## Unreleased
+
+- `Agent()` now uses `ReActLoop()` and can run beyond 32 steps. Rename
+  `AgentLoop` imports to `ReActLoop` and move `max_steps` and `final_step`
+  to a `StepLimit` plugin. To retain the former default, mount
+  `StepLimit(max_steps=32)`. Per-run `max_steps` still takes precedence.
+- Custom loops call `await turn.start()` and handle `None` from `turn.step()`
+  as an ended turn. A resumed turn uses its recorded limits. Hooks that read
+  `event.progress` can use `event.step` for the step number and
+  `event.budget` for the optional finite allowance. `BeforeNextStep` lets a
+  plugin end the turn before another model call.
+
 ## 0.33.0 (2026-12-04)
 
 ### Added

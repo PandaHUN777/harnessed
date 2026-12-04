@@ -2,13 +2,13 @@ import pytest
 
 from harnessed import (
     Agent,
-    AgentLoop,
     Approvals,
     Compaction,
     Context,
     Decision,
     Harness,
     Plugin,
+    ReActLoop,
     Service,
     SystemPrompt,
     TokenEstimates,
@@ -48,9 +48,9 @@ def _scripted(*script: object) -> ScriptedModel:
 
 
 async def test_a_harness_mounts_only_the_listed_plugins():
-    harness = Harness(_scripted(call("ping"), "done"), AgentLoop(max_steps=3), Silent())
+    harness = Harness(_scripted(call("ping"), "done"), ReActLoop(max_parallel_tools=3), Silent())
     names = [row.name for row in harness.describe().plugins]
-    assert names == ["PromptRenderer", "Service", "AgentLoop", "Silent"]
+    assert names == ["PromptRenderer", "Service", "ReActLoop", "Silent"]
     async with harness.session() as session:
         assert Approvals not in session.scope
         assert ContextBudget not in session.scope
@@ -68,54 +68,54 @@ def test_a_harness_requires_a_loop():
 
 
 async def test_plugin_instructions_render_without_a_listed_system_prompt():
-    harness = Harness(_scripted(), AgentLoop(), Notes())
+    harness = Harness(_scripted(), ReActLoop(), Notes())
     assert [entry.origin for entry in harness.prompt.entries] == ["Notes.instructions"]
     async with harness.session() as session:
         assert await session.prompt.render() == "Keep notes short."
-    assert Harness(_scripted(), AgentLoop(), Silent()).prompt.entries == ()
+    assert Harness(_scripted(), ReActLoop(), Silent()).prompt.entries == ()
 
 
 def test_the_prompt_renderer_mounts_where_the_system_prompt_stands():
     slots = [
-        row.slot for row in Harness(_scripted(), SystemPrompt("x"), AgentLoop()).describe().plugins
+        row.slot for row in Harness(_scripted(), SystemPrompt("x"), ReActLoop()).describe().plugins
     ]
     assert slots == ["model", "prompt", "loop"]
-    slots = [row.slot for row in Harness(_scripted(), AgentLoop()).describe().plugins]
+    slots = [row.slot for row in Harness(_scripted(), ReActLoop()).describe().plugins]
     assert slots == ["prompt", "model", "loop"]
 
 
 async def test_the_prompt_renderer_document_precedes_plugin_instructions():
-    harness = Harness(_scripted(), SystemPrompt("Be brief."), AgentLoop(), Notes())
+    harness = Harness(_scripted(), SystemPrompt("Be brief."), ReActLoop(), Notes())
     async with harness.session() as session:
         assert await session.prompt.render() == "Be brief.\n\nKeep notes short."
 
 
 def test_a_listed_model_fills_the_model_slot():
     model = _scripted()
-    harness = Harness(model, AgentLoop())
+    harness = Harness(model, ReActLoop())
     (published,) = (plugin for plugin in harness.plugins if isinstance(plugin, Service))
     assert published.value is model
     assert harness.describe().plugins[1].slot == "model"
-    assert Harness(Service(Model, model), AgentLoop()).describe().model == "scripted"
+    assert Harness(Service(Model, model), ReActLoop()).describe().model == "scripted"
     with pytest.raises(PluginConflict, match="model"):
-        Harness(model, _scripted(), AgentLoop())
+        Harness(model, _scripted(), ReActLoop())
     with pytest.raises(TypeError, match="Plugin instance, a Model or a SystemPrompt"):
-        Harness(AgentLoop(), object())  # ty: ignore[invalid-argument-type]
+        Harness(ReActLoop(), object())  # ty: ignore[invalid-argument-type]
     with pytest.raises(TypeError, match="Plugin instance"):
-        Harness(AgentLoop(), "Be brief.")  # ty: ignore[invalid-argument-type]
+        Harness(ReActLoop(), "Be brief.")  # ty: ignore[invalid-argument-type]
 
 
 def test_core_slots_reject_a_second_plugin():
     with pytest.raises(PluginConflict, match="loop"):
-        Harness(AgentLoop(), AgentLoop(max_steps=2))
+        Harness(ReActLoop(), ReActLoop(max_parallel_tools=2))
     with pytest.raises(PluginConflict, match="context"):
-        Harness(AgentLoop(), Context(), Context(max_tokens=10))
+        Harness(ReActLoop(), Context(), Context(max_tokens=10))
     with pytest.raises(PluginConflict, match="prompt"):
-        Harness(AgentLoop(), SystemPrompt("one"), SystemPrompt("two"))
+        Harness(ReActLoop(), SystemPrompt("one"), SystemPrompt("two"))
 
 
 def test_the_description_lists_the_fixed_services_apart_from_the_plugins():
-    described = Harness(_scripted(), AgentLoop(), TokenEstimates()).describe()
+    described = Harness(_scripted(), ReActLoop(), TokenEstimates()).describe()
     (services,) = described.fixed
     assert services.provides == (ToolRegistry, SystemPromptStore)
     assert described.plugins[-1].provides == (TokenCounter,)
@@ -132,15 +132,15 @@ async def test_a_counter_listed_after_the_estimates_replaces_them():
 
 async def test_a_harness_without_a_token_counter_cannot_mount_a_plugin_that_needs_one():
     with pytest.raises(PluginDependencyError, match="Context requires TokenCounter"):
-        async with Harness(_scripted(), AgentLoop(), Context()).session():
+        async with Harness(_scripted(), ReActLoop(), Context()).session():
             pytest.fail("A context policy must not start without a token counter")
     # The counter may be listed after the plugin that needs it.
-    async with Harness(_scripted(), AgentLoop(), Context(), TokenEstimates()).session() as session:
+    async with Harness(_scripted(), ReActLoop(), Context(), TokenEstimates()).session() as session:
         assert TokenCounter in session.scope
 
 
 async def test_a_harness_runs_without_a_token_counter():
-    async with Harness(_scripted("done"), AgentLoop()).session() as session:
+    async with Harness(_scripted("done"), ReActLoop()).session() as session:
         result = await session.run("hello")
         assert TokenCounter not in session.scope
         with pytest.raises(MissingService, match="TokenCounter"):
@@ -149,11 +149,11 @@ async def test_a_harness_runs_without_a_token_counter():
 
 
 def test_the_description_names_the_model_and_the_loop():
-    described = Harness(_scripted(), AgentLoop(max_steps=7)).describe()
+    described = Harness(_scripted(), ReActLoop(max_parallel_tools=7)).describe()
     assert described.model == "scripted"
     assert described.loop is not None
-    assert "max_steps=7" in described.loop
-    assert Harness(AgentLoop()).describe().model is None
+    assert "max_parallel_tools=7" in described.loop
+    assert Harness(ReActLoop()).describe().model is None
 
 
 async def test_an_agent_is_the_harness_of_its_plugins():
@@ -163,7 +163,7 @@ async def test_an_agent_is_the_harness_of_its_plugins():
         instructions="Be brief.",
         approvals=Approvals(deny=[Notes.save]),
         context=Context(max_tool_output_chars=512),
-        loop=AgentLoop(max_steps=4),
+        loop=ReActLoop(max_parallel_tools=4),
         plugins=[Notes()],
     )
     rebuilt = Harness(*agent.plugins[1:], _scripted(*script))
@@ -187,14 +187,14 @@ async def test_a_model_plugin_fills_the_model_slot_without_the_model_argument():
 
 async def test_a_session_without_a_model_plugin_does_not_open():
     with pytest.raises(LookupError, match="Model"):
-        async with Harness(AgentLoop()).session():
+        async with Harness(ReActLoop()).session():
             pytest.fail("A session without a model must not open")
 
 
 async def test_a_harness_needs_a_summarization_model_instead_of_its_name():
     named = Context(compaction=Compaction(llm="test"))
     with pytest.raises(ConfigError, match="names a model"):
-        async with Harness(_scripted(), AgentLoop(), TokenEstimates(), named).session():
+        async with Harness(_scripted(), ReActLoop(), TokenEstimates(), named).session():
             pytest.fail("A model name must not reach a harness session")
 
 

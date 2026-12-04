@@ -132,7 +132,6 @@ class Session:
             self.scope,
             self.log,
             settings,
-            self.control,
             OutputHandler(self.scope, self.log, settings, self._output_values),
             ToolExecutor(self.scope, self.log, settings, self.approvals, self._context),
             ModelResponder(self.scope, self.log, self._context),

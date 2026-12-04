@@ -18,7 +18,7 @@ import re
 from harnessed.kernel import Scope, Key, needs
 from harnessed import (
     Agent,
-    AgentLoop,
+    ReActLoop,
     OutputContract,
     Plugin,
     PluginConfig,
@@ -108,12 +108,12 @@ class Guidance(Plugin, slot='wheel.guidance'):
 
 async def main():
     selected = Guidance()
-    configured = Agent(plugins=[selected], loop=AgentLoop(max_steps=4))
+    configured = Agent(plugins=[selected], loop=ReActLoop(max_parallel_tools=4))
     description = configured.describe()
     assert isinstance(description, CompositionDescription)
     assert configured.plugins[-1] is selected
     assert description.plugins[-1].slot == 'wheel.guidance'
-    assert description.loop is not None and 'max_steps=4' in description.loop
+    assert description.loop is not None and 'max_parallel_tools=4' in description.loop
     assert await configured.prompt.render() == 'Plugin guidance.'
     try:
         Agent(plugins=[Guidance(), Guidance()])

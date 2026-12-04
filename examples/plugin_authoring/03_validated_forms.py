@@ -6,7 +6,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from harnessed import Agent, AgentLoop, Approvals, Inject, Plugin, ToolContext, tool
+from harnessed import Agent, Approvals, Inject, Plugin, StepLimit, ToolContext, tool
 from harnessed.events import ToolCallFinishedEvent
 from harnessed.models import ModelChunk, ToolCall
 from harnessed.testing import ScriptedModel
@@ -88,7 +88,7 @@ async def validated_tool():
 
 def configuration_validation():
     try:
-        AgentLoop(max_steps=0)
+        StepLimit(max_steps=0)
     except ValidationError as error:
         print(
             "Configuration validation:", [item["loc"] for item in error.errors(include_input=False)]

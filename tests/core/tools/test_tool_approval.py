@@ -4,11 +4,11 @@ import pytest
 
 from harnessed import (
     Agent,
-    AgentLoop,
     Approvals,
     Decision,
     Inject,
     Plugin,
+    ReActLoop,
     ToolContext,
     events,
     tool,
@@ -89,7 +89,7 @@ async def test_approval_waits_do_not_consume_tool_execution_time(transport):
 
     async with Agent(
         model=ScriptedModel([[ModelChunk(tool_call=ToolCall("work"))], "done"]),
-        loop=AgentLoop(tool_timeout_seconds=0.04),
+        loop=ReActLoop(tool_timeout_seconds=0.04),
         approvals=Approvals(
             default=Decision.ALLOW,
             approver=respond if transport == "callback" else None,
@@ -214,7 +214,7 @@ async def test_a_parallel_approval_wait_does_not_suspend_other_tools():
                 "done",
             ]
         ),
-        loop=AgentLoop(tool_timeout_seconds=0.04),
+        loop=ReActLoop(tool_timeout_seconds=0.04),
         approvals=Approvals(default=Decision.ALLOW, approver=respond),
         plugins=[Work()],
     ).session() as session:

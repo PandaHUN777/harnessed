@@ -191,7 +191,7 @@ class Harness(SessionRunner):
         self._fixed = (RuntimeServices(),)
         description = compose_plugins(self.plugins, fixed=self._fixed)
         if not any(isinstance(plugin, Loop) for plugin in self.plugins):
-            raise ConfigError("No Loop fills the 'loop' slot; add AgentLoop() or use Agent(...)")
+            raise ConfigError("No Loop fills the 'loop' slot; add ReActLoop() or use Agent(...)")
         contributions = [plugin.prompt_contribution() for plugin in self.plugins]
         self._skills = tuple(
             contribution
