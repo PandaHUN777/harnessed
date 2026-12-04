@@ -4,7 +4,7 @@ Harnessed 0.x is alpha software. The [changelog](../CHANGELOG.md) records the
 version history and upgrade instructions. Published artifacts are listed in
 [GitHub releases](https://github.com/mathisarends/harnessed/releases).
 
-## 0.33.0 (Unreleased)
+## 0.33.0 (2026-12-04)
 
 [Host binding](reference/sdk.md#host) lets an application share plugin resources
 across isolated sessions. Existing sessions open directly. See the
