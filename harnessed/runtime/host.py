@@ -108,7 +108,8 @@ class Host:
         self._sessions[session] = None
         try:
             try:
-                opened = await session.opening
+                # Only close() cancels startup, so a second caller cannot interrupt rollback.
+                opened = await asyncio.shield(session.opening)
             except PluginDependencyError as exc:
                 exc.add_note("Required services were looked up in the session and its host.")
                 raise
