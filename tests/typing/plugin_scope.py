@@ -38,15 +38,15 @@ async def operations(scope: PluginScope, resource: AbstractAsyncContextManager[s
 
     assert_type(await scope.dispatch(Transform(), default=lambda: "value"), str)
     scope.on(Changed, transform)  # ty: ignore[no-matching-overload]
-    _ = scope.install  # ty: ignore[unresolved-attribute]
-    _ = scope.plugin  # ty: ignore[unresolved-attribute]
-    _ = scope.settle  # ty: ignore[unresolved-attribute]
-    _ = scope.extend  # ty: ignore[unresolved-attribute]
-    _ = scope.aclose  # ty: ignore[unresolved-attribute]
-    _ = scope.activate  # ty: ignore[unresolved-attribute]
+    _ = scope.install  # ty: ignore[missing-attribute]
+    _ = scope.plugin  # ty: ignore[missing-attribute]
+    _ = scope.settle  # ty: ignore[missing-attribute]
+    _ = scope.extend  # ty: ignore[missing-attribute]
+    _ = scope.aclose  # ty: ignore[missing-attribute]
+    _ = scope.activate  # ty: ignore[missing-attribute]
 
 
 class FullScopeOverride(Plugin):
     @override
-    async def setup(self, scope: Scope) -> None:  # ty: ignore[invalid-method-override]
+    async def setup(self, scope: Scope) -> None:  # ty: ignore[incompatible-method-override]
         pass

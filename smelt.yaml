@@ -233,7 +233,7 @@ rules:
   modeling/mutable-field-in-frozen-dataclass: error
   visibility/excess-private-definitions: {severity: error, max: 12}
   # Naming and types
-  modeling/forbidden-base-class-affix: error
+  modeling/forbidden-class-affix: error
   modeling/prefer-error-name: error
   modeling/redundant-str-enum-value: error
   modeling/str-enum-value-convention: error
