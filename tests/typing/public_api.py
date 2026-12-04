@@ -150,7 +150,7 @@ async def structured_consumer(agent: AppAgent, session: Session) -> None:
     contract = OutputContract("triage.v1", Triage)
     assert_type(await session.run("Triage", output=contract), RunResult[Triage])
     assert_type(await session.submit("Triage", output=contract), RunHandle[Triage])
-    _ = result.output.missing  # ty: ignore[unresolved-attribute]
+    _ = result.output.missing  # ty: ignore[missing-attribute]
     await session.run("Triage", output="wrong type")  # ty: ignore[no-matching-overload]
 
 
@@ -162,7 +162,7 @@ async def submitted_handles_do_not_stream(session: Session) -> None:
     assert_type(await handle.result(), RunResult[None])
     async for _ in handle:  # ty: ignore[not-iterable]
         pass
-    await handle.aclose()  # ty: ignore[unresolved-attribute]
+    await handle.aclose()  # ty: ignore[missing-attribute]
 
 
 async def unstructured_stream(session: Session) -> None:

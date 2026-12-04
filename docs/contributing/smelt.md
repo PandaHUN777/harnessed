@@ -1,8 +1,8 @@
 # Smelt policy and adoption feedback
 
-Harnessed pins `smelt-cli` 0.20.0 in the development group. The executable
+Harnessed pins `smelt-cli` 0.21.0 in the development group. The executable
 policy in `smelt.yaml` complements Ruff, ty, runtime tests and the architecture
-suite. [Smelt 0.20.0 release](https://github.com/mathisarends/smelt/releases/tag/v0.20.0)
+suite. [Smelt 0.21.0 release](https://github.com/mathisarends/smelt/releases/tag/v0.21.0)
 
 ## Architecture policy
 
