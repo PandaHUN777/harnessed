@@ -2,7 +2,7 @@
 
 import asyncio
 
-from harnessed import Agent, AgentLoop, Plugin, SystemPrompt, tool
+from harnessed import Agent, Plugin, StepLimit, SystemPrompt, tool
 from harnessed.errors import PluginConflict
 from harnessed.testing import ScriptedModel, call
 
@@ -34,9 +34,8 @@ def text_plugins(*, prefix: str = "Library", debug: bool = False) -> list[Plugin
 async def main() -> None:
     agent = Agent(
         model=ScriptedModel([call("label", text="Hello"), "Application: Hello"]),
-        plugins=text_plugins(prefix="Application"),
+        plugins=[*text_plugins(prefix="Application"), StepLimit(max_steps=6)],
         instructions="Help with text.",
-        loop=AgentLoop(max_steps=6),
     )
     print(agent.describe())
     print(agent.loop)

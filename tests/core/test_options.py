@@ -4,7 +4,7 @@ from pydantic import TypeAdapter, ValidationError
 from harnessed.context.budget import ContextBudget
 from harnessed.kernel import Scope
 from harnessed.models import GenerationSettings, ModelInfo, ModelRequest, ModelUsage
-from harnessed.runtime.options import AgentLoopConfig
+from harnessed.runtime.options import ReActLoopConfig
 from harnessed.tools import ToolRegistry
 
 
@@ -30,7 +30,7 @@ def test_approval_selectors_are_typed(rule):
 )
 def test_loop_options_are_strict_and_declarative(options):
     with pytest.raises(ValidationError):
-        AgentLoopConfig(**options)
+        ReActLoopConfig(**options)
 
 
 @pytest.mark.parametrize("options", [{"limit": 0}, {"reserve_tokens": -1}, {"limit": True}])
@@ -42,7 +42,7 @@ def test_context_budget_options_are_strict(options):
 @pytest.mark.parametrize("timeout", [0, -1, True, "1", float("nan"), float("inf")])
 def test_tool_timeouts_reject_invalid_values_at_both_configuration_boundaries(timeout):
     with pytest.raises(ValidationError):
-        AgentLoopConfig(tool_timeout_seconds=timeout)
+        ReActLoopConfig(tool_timeout_seconds=timeout)
     registry = ToolRegistry(Scope())
     with pytest.raises(ValidationError):
         registry.register(lambda: None, timeout_seconds=timeout)

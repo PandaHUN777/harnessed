@@ -44,6 +44,11 @@ Include the information it needs in the task. Each specialist uses its own model
 instructions, plugins and session store. Scope isolation is not an operating
 system sandbox: configured backends still determine access to shared resources.
 
+When the coordinator runs on a [Host](../reference/sdk.md#host), an `Agent` or
+`Harness` specialist with the default `child_session()` also opens its session
+on that host. Each child inherits the host's shared services. A bound runner
+or custom `ChildSessionFactory` opens the child through its own `child_session()`.
+
 The `Subagents.instructions()` block lists available names and is collected
 with the other plugin instructions. A runtime mount adds the block to the system
 prompt until it is removed. Unknown names and empty

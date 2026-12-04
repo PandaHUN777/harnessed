@@ -229,6 +229,9 @@ asynchronous action.
 
 `PrepareRequest` can separately filter model-facing tools; that alone does not
 prevent execution. `ToolPolicy` remains the authorization/approval mechanism.
+Both change the request's `tools` and therefore its cached prefix. To keep a
+schema out of the context until the model needs it, declare the tool with
+`deferred=True` and use [tool search](tool-search.md).
 See the [offline conditional tools example](https://github.com/mathisarends/harnessed/blob/main/examples/plugin_authoring/04_conditional_tools.py).
 
 ## Conditional parameters
@@ -415,7 +418,7 @@ even if another append holds the log lock. Event observers run after that checkp
 and remain cancellable.
 
 `@tool(timeout_seconds=120)` gives a tool an execution deadline in seconds. A finite,
-positive value overrides `AgentLoop(tool_timeout_seconds=...)`; omission or `None` inherits
+positive value overrides `ReActLoop(tool_timeout_seconds=...)`; omission or `None` inherits
 that default. `timeout_seconds` replaces the former `timeout` keyword on `@tool`,
 `ToolRegistry.tool()`, `ToolRegistry.register()` and `ToolSpec`.
 
@@ -453,7 +456,7 @@ to finish before releasing its resources or closing the session.
 
 Shell commands use their requested timeout or `Shell(timeout_seconds=...)` default, up to
 `max_timeout_seconds` (at most 600 seconds). The shell tool explicitly overrides the generic
-`AgentLoop(tool_timeout_seconds=...)` deadline so longer commands can complete.
+`ReActLoop(tool_timeout_seconds=...)` deadline so longer commands can complete.
 Its argument schema and runtime validation both advertise the configured `max_timeout_seconds`.
 
 Background execution is a separate opt-in capability. Add `BackgroundShell(...)`
@@ -469,7 +472,7 @@ still supply the types and defaults; injected or unknown parameter names are rej
 
 Tools run sequentially unless `parallel=True`. Declare shared resource keys for
 parallel tools that touch the same file or external object; overlapping keys
-serialize those calls. `AgentLoop(max_parallel_tools=...)` limits how many
+serialize those calls. `ReActLoop(max_parallel_tools=...)` limits how many
 calls execute at once; a call waiting for an approval answer holds no slot, so
 calls that need no approval run meanwhile and every question of the group is
 pending together. Results commit in the model's original call order even

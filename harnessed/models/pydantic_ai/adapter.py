@@ -61,6 +61,7 @@ class PydanticAIModel:
         self.native_tools = _native_tools(native_tools)
         self._generation_settings = _generation_settings(self._native, settings)
         self._info = _model_info(self._native, context_window=context_window)
+        self._native_search_errors = _uses_openai_responses(self._native)
 
     async def __aenter__(self) -> Self:
         await self._native.__aenter__()
@@ -89,7 +90,7 @@ class PydanticAIModel:
             async with self:
                 native = await model_request(
                     self._native,
-                    history(request, self.info),
+                    history(request, self.info, native_search_errors=self._native_search_errors),
                     model_settings=self._settings(request),
                     model_request_parameters=self._parameters(request),
                     instrument=False,
@@ -126,7 +127,7 @@ class PydanticAIModel:
                 self,
                 model_request_stream(
                     self._native,
-                    history(request, self.info),
+                    history(request, self.info, native_search_errors=self._native_search_errors),
                     model_settings=self._settings(request),
                     model_request_parameters=self._parameters(request),
                     instrument=False,
@@ -161,6 +162,15 @@ def _resolve_model(model: str | NativeModel) -> NativeModel:
 def _validate_context_window(context_window: int | None) -> None:
     if context_window is not None and (type(context_window) is not int or context_window < 1):
         raise ConfigError("context_window must be a positive integer")
+
+
+def _uses_openai_responses(model: NativeModel) -> bool:
+    try:
+        from pydantic_ai.models.openai import OpenAIResponsesModel
+    except ImportError:
+        # A model for another provider can run without the OpenAI extra.
+        return False
+    return isinstance(model, OpenAIResponsesModel)
 
 
 def _native_tools(tools: Sequence[AbstractNativeTool]) -> tuple[AbstractNativeTool, ...]:

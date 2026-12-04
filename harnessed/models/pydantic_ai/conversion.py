@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from dataclasses import replace
+from typing import TYPE_CHECKING, Literal
 
 from harnessed.errors import (
     AuthError,
@@ -31,6 +32,8 @@ from harnessed.models.model import (
     ModelUsage,
     OutputMode,
     StopReason,
+    ToolDefinition,
+    ToolKind,
 )
 from harnessed.models.values import to_dict
 
@@ -41,11 +44,15 @@ if TYPE_CHECKING:
     from pydantic_ai import ModelResponse as NativeResponse
     from pydantic_ai import RequestUsage as NativeUsage
     from pydantic_ai import ToolCallPart as NativeToolCall
+    from pydantic_ai import ToolDefinition as NativeToolDefinition
+    from pydantic_ai.messages import ToolSearchReturnPart as NativeSearchReturn
     from pydantic_ai.models import ModelRequestParameters
     from pydantic_ai.native_tools import AbstractNativeTool
 
 
-def history(request: ModelRequest, info: ModelInfo) -> list[NativeMessage]:
+def history(
+    request: ModelRequest, info: ModelInfo, *, native_search_errors: bool
+) -> list[NativeMessage]:
     from pydantic_ai import messages as native
 
     history: list[NativeMessage] = []
@@ -53,17 +60,23 @@ def history(request: ModelRequest, info: ModelInfo) -> list[NativeMessage]:
     for message in request.messages:
         for call in message.tool_calls:
             calls[call.id] = call.name
+    searching = _searches_tools(request)
+    searches = frozenset(
+        call_id for call_id, name in calls.items() if searching and name == _SEARCH_TOOLS
+    )
     for message in request.messages:
         if message.role == Role.ASSISTANT:
             state = message.provider_state
             if state is not None:
                 history.append(_restored_response(message, state, info))
             else:
-                history.append(_unsigned_response(message))
+                history.append(_unsigned_response(message, searches))
         elif message.role == Role.SYSTEM:
             history.append(native.ModelRequest([native.SystemPromptPart(message.text)]))
         elif message.role == Role.TOOL:
-            history.append(_tool_return(message, calls))
+            history.append(
+                _tool_return(message, calls, searches, native_search_errors=native_search_errors)
+            )
         else:
             content = _content(message.content)
             history.append(native.ModelRequest([native.UserPromptPart(content)]))
@@ -76,7 +89,7 @@ def request_parameters(
     native_output: bool = False,
     native_tools: Sequence[AbstractNativeTool] = (),
 ) -> ModelRequestParameters:
-    from pydantic_ai import ToolDefinition
+    from pydantic_ai import ToolDefinition as NativeToolDefinition
     from pydantic_ai.models import ModelRequestParameters
     from pydantic_ai.output import OutputObjectDefinition
 
@@ -87,19 +100,15 @@ def request_parameters(
         mode = OutputMode.NATIVE if native_output else OutputMode.TOOL
     else:
         mode = schema.mode
-    function_tools = [
-        ToolDefinition(
-            name=tool.name,
-            description=tool.description,
-            parameters_json_schema=to_dict(tool.parameters),
+    tools = [tool for tool in request.tools if schema is None or tool.name != "final_answer"]
+    if not _searches_tools(request):
+        function_tools = [_function_tool(tool) for tool in tools]
+        parameters = ModelRequestParameters(
+            function_tools=function_tools,
+            native_tools=list(native_tools),
         )
-        for tool in request.tools
-        if schema is None or tool.name != "final_answer"
-    ]
-    parameters = ModelRequestParameters(
-        function_tools=function_tools,
-        native_tools=list(native_tools),
-    )
+    else:
+        parameters = _tool_search_parameters(request, tools, native_tools)
     if schema is not None:
         match mode:
             case OutputMode.NATIVE:
@@ -114,7 +123,7 @@ def request_parameters(
             )
         else:
             parameters.output_tools = [
-                ToolDefinition(
+                NativeToolDefinition(
                     name="final_answer",
                     parameters_json_schema=to_dict(schema.json_schema),
                     kind="output",
@@ -225,6 +234,67 @@ def provider_error(error: Exception) -> ProviderError | None:
     )
 
 
+def _function_tool(tool: ToolDefinition) -> NativeToolDefinition:
+    from pydantic_ai import ToolDefinition as NativeToolDefinition
+
+    return NativeToolDefinition(
+        name=tool.name,
+        description=tool.description,
+        parameters_json_schema=to_dict(tool.parameters),
+    )
+
+
+def _searches_tools(request: ModelRequest) -> bool:
+    """Whether the request defers tools behind the search tool PydanticAI knows by name."""
+    search = request.tool_search
+    return search is not None and search.name == _SEARCH_TOOLS
+
+
+def _tool_search_parameters(
+    request: ModelRequest,
+    tools: Sequence[ToolDefinition],
+    native_tools: Sequence[AbstractNativeTool],
+) -> ModelRequestParameters:
+    """Declare deferred tools behind the provider's tool search, revealed through the history.
+
+    Harnessed runs the search itself, so the native tool uses PydanticAI's custom
+    strategy. Deferred tools keep their declaration order behind the visible ones.
+    Providers that withhold schemas then receive the same tools on every request,
+    and providers that add a tool when it is revealed receive a deterministic list
+    that stays the same until the next reveal.
+    """
+    from pydantic_ai.capabilities import ToolSearch
+    from pydantic_ai.models import ModelRequestParameters
+    from pydantic_ai.native_tools import AbstractNativeTool
+
+    # The capability's client-executed strategy is the public way to obtain the
+    # framework's native tool search entry; its search function never runs here.
+    search_tools = [
+        tool
+        for tool in ToolSearch(strategy="keywords").get_native_tools()
+        if isinstance(tool, AbstractNativeTool)
+    ]
+    corpus = search_tools[0].unique_id
+    function_tools = [_visible_tool(tool) for tool in tools if not tool.deferred]
+    function_tools.extend(
+        replace(_function_tool(tool), defer_loading=True, with_native=corpus)
+        for tool in tools
+        if tool.deferred
+    )
+    return ModelRequestParameters(
+        function_tools=function_tools,
+        native_tools=[*native_tools, *search_tools],
+        revealed_tool_names=set(request.revealed_tools),
+    )
+
+
+def _visible_tool(tool: ToolDefinition) -> NativeToolDefinition:
+    native = _function_tool(tool)
+    if tool.kind is ToolKind.TOOL_SEARCH:
+        return replace(native, tool_kind=_TOOL_SEARCH_KIND)
+    return native
+
+
 def _restored_response(
     message: AssistantMessage, state: ProviderState, info: ModelInfo
 ) -> NativeResponse:
@@ -259,7 +329,7 @@ def _restored_response(
     return restored
 
 
-def _unsigned_response(message: AssistantMessage) -> NativeResponse:
+def _unsigned_response(message: AssistantMessage, searches: frozenset[str]) -> NativeResponse:
     from pydantic_ai import messages as native
 
     parts: list[native.ModelResponsePart] = []
@@ -267,18 +337,24 @@ def _unsigned_response(message: AssistantMessage) -> NativeResponse:
     # partial/synthetic reasoning remains in the audit log, never replayed unsigned.
     if message.text:
         parts.append(native.TextPart(message.text))
-    parts.extend(
-        native.ToolCallPart(
-            call.name,
-            call.malformed.text if call.malformed is not None else to_dict(call.arguments),
-            call.id,
-        )
-        for call in message.tool_calls
-    )
+    for call in message.tool_calls:
+        if call.malformed is not None:
+            parts.append(native.ToolCallPart(call.name, call.malformed.text, call.id))
+        elif call.id in searches:
+            arguments = to_dict(call.arguments)
+            parts.append(native.ToolSearchCallPart(args=arguments, tool_call_id=call.id))
+        else:
+            parts.append(native.ToolCallPart(call.name, to_dict(call.arguments), call.id))
     return native.ModelResponse(parts)
 
 
-def _tool_return(message: ToolMessage, calls: dict[str, str]) -> NativeRequest:
+def _tool_return(
+    message: ToolMessage,
+    calls: dict[str, str],
+    searches: frozenset[str],
+    *,
+    native_search_errors: bool,
+) -> NativeRequest:
     from pydantic_ai import messages as native
 
     if message.status == ToolStatus.DENIED:
@@ -287,6 +363,11 @@ def _tool_return(message: ToolMessage, calls: dict[str, str]) -> NativeRequest:
         outcome = "failed"
     else:
         outcome = "success"
+    # Responses pairs a native search call with a native search output even on error.
+    # Other providers keep the ordinary error result, which preserves their error signaling.
+    if message.tool_call_id in searches and (outcome == "success" or native_search_errors):
+        returned = _search_return(message, outcome=outcome)
+        return native.ModelRequest([returned])
     return native.ModelRequest(
         [
             native.ToolReturnPart(
@@ -296,6 +377,23 @@ def _tool_return(message: ToolMessage, calls: dict[str, str]) -> NativeRequest:
                 outcome=outcome,
             )
         ]
+    )
+
+
+def _search_return(
+    message: ToolMessage, *, outcome: Literal["denied", "failed", "success"]
+) -> NativeSearchReturn:
+    """Carry a search result as the provider's reveal; the names alone unhide the schemas."""
+    from pydantic_ai import messages as native
+
+    revealed = message.revealed_tools if outcome == "success" else ()
+    content: native.ToolSearchReturnContent = {
+        "discovered_tools": [{"name": tool} for tool in revealed]
+    }
+    if not revealed:
+        content["message"] = message.text
+    return native.ToolSearchReturnPart(
+        content=content, tool_call_id=message.tool_call_id, outcome=outcome
     )
 
 
@@ -338,6 +436,9 @@ def _tool_call(part: NativeToolCall) -> ToolCall:
             malformed=MalformedArguments(raw),
         )
 
+
+_SEARCH_TOOLS = "search_tools"
+_TOOL_SEARCH_KIND = "tool-search"
 
 _STOP_REASONS = {
     "stop": StopReason.END,

@@ -5,6 +5,96 @@ change in minor releases before 1.0. See the
 [compatibility policy](docs/releases.md).
 Version-specific breaking changes and upgrade instructions are recorded below.
 
+## Unreleased
+
+- `Agent()` now uses `ReActLoop()` and can run beyond 32 steps. Rename
+  `AgentLoop` imports to `ReActLoop` and move `max_steps` and `final_step`
+  to a `StepLimit` plugin. To retain the former default, mount
+  `StepLimit(max_steps=32)`. Per-run `max_steps` still takes precedence.
+- Custom loops call `await turn.start()` and handle `None` from `turn.step()`
+  as an ended turn. A resumed turn uses its recorded limits. Hooks that read
+  `event.progress` can use `event.step` for the step number and
+  `event.budget` for the optional finite allowance. `BeforeNextStep` lets a
+  plugin end the turn before another model call.
+
+## 0.33.0 (2026-12-04)
+
+### Added
+
+- `Host` owns shared plugin resources across sessions. Bind an `Agent` or
+  `Harness` with `host.bind(definition)` and use the returned `SessionRunner`
+  for `run()`, `session()` and `child_session()`. Each session has its own
+  plugin activations, tools and history and can override services inherited
+  from the host. The host drains its sessions before releasing shared resources.
+- Host plugins can use `needs(AgentBinder)` to bind definitions during setup.
+  `host.describe()` and `runner.describe().host` show the host declarations.
+  See the [Host reference](docs/reference/sdk.md#host).
+
+### Upgrade from 0.32.1
+
+- Continue to use standalone `Agent.run()` or `Agent.session()` as before.
+  To share a resource such as a connection pool, move its provider into
+  `async with Host(...) as host` and open sessions through `host.bind(agent)`
+  while the host is running.
+- In a hosted session, `Subagents` automatically binds configured `Agent` and
+  `Harness` definitions that use the default `child_session()` implementation.
+  Explicit runners and custom factories keep their own session-opening behavior.
+  See the [subagents guide](docs/guides/subagents.md#configure-specialists).
+- Existing session and audit data from 0.32.1 requires no conversion. Reopen a
+  saved session through the same `state=` or `id=` and `store=` arguments on
+  either the definition or its bound runner. See the
+  [session migration guide](docs/guides/sessions.md#read-compatibility-and-offline-migration).
+
+## 0.32.1 (2026-12-03)
+
+### Added
+
+- Python 3.15 support on Linux, Windows and macOS.
+
+## 0.32.0 (2026-12-02)
+
+### Added
+
+- `ToolSearch` from `harnessed.plugins` lets the model discover tool schemas on
+  demand. Mark tools with `@tool(deferred=True)` or `MCP(..., deferred=True)`.
+  Results from `search_tools` reveal matching tools from the next step on.
+  The PydanticAI adapter records reveals in provider history on Anthropic and
+  supported OpenAI Responses models, keeping `tools` stable. Other providers
+  receive each newly revealed schema in `tools`. Compaction resets the reveals
+  it summarizes. The default search ranks each query with BM25 over tool names,
+  descriptions and parameters. Pass `ToolSearch(search=...)` to override it. See
+  [tool search](docs/guides/tool-search.md).
+- `ToolDefinition.deferred`, `ToolDefinition.kind` with `ToolKind`,
+  `ToolResult.revealed_tools`, `ToolMessage.revealed_tools`,
+  `ModelRequest.revealed_tools` and `ModelRequest.tool_search` describe tool
+  search to custom `Model` implementations.
+
+### Changed
+
+- Experimental `Extensions.list_extensions()` includes an absolute `path` for
+  each source file. Use `path` with file tools and keep passing `name` to
+  `load_extension()`. See the [extensions guide](docs/guides/extensions.md).
+- The README now links to the [documentation index](docs/index.md) for SDK guides
+  and examples.
+
+### Fixed
+
+- OpenAI Responses receives a matching tool search output when a search fails
+  or is denied, so the model can continue with no tools revealed by that result.
+
+### Upgrade from 0.31.0
+
+- Existing persisted sessions open with 0.32.0 without a migration. Older tool
+  results and messages default to an empty `revealed_tools`. Older tool
+  definitions default to `deferred=False` and `kind=ToolKind.FUNCTION`.
+- Upgrade all session and audit readers before writers in a staged rollout.
+  0.31.0 rejects the new fields in tool results, messages and recorded tool
+  definitions, including default values written when tool search is unused.
+  Keep a pre-upgrade copy of persisted data available for rollback. See the
+  [session migration guide](docs/guides/sessions.md#read-compatibility-and-offline-migration).
+- Consumers that validate the experimental `list_extensions()` response
+  against a fixed schema should accept the new string field `path`.
+
 ## 0.31.0 (2026-11-29)
 
 ### Added

@@ -5,7 +5,7 @@ from typing import Annotated
 
 import pytest
 
-from harnessed import Agent, AgentLoop, Approvals, Decision, Plugin, Service, ToolContext, tool
+from harnessed import Agent, Approvals, Decision, Plugin, ReActLoop, Service, ToolContext, tool
 from harnessed.events import ApprovalRequestedEvent, ToolCallFinishedEvent
 from harnessed.kernel import Inject, InjectMarker, Key, PluginState, Scope
 from harnessed.models import ApprovalResponse, AssistantMessage, ModelResponse, ToolCall
@@ -108,7 +108,7 @@ async def test_condition_is_rechecked_after_an_earlier_tool_and_resource_wait(pa
     model = ScriptedModel([ModelResponse(AssistantMessage(tool_calls=calls)), "done"])
     async with Agent(
         model=model,
-        loop=AgentLoop(max_parallel_tools=2),
+        loop=ReActLoop(max_parallel_tools=2),
         approvals=Approvals(default=Decision.ALLOW),
         plugins=[Tools(), Service(PointerState, state)],
     ).session() as session:

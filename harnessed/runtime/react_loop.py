@@ -4,20 +4,18 @@ from harnessed.events import (
     OutputValidatedEvent,
     OutputValidationFailedEvent,
     StepOutcome,
-    TurnOutcome,
 )
-from harnessed.events.turn import FinalStepPolicy
 from harnessed.models import StopReason, TokenLimitBehavior
 from harnessed.sessions.turns import Step
 from harnessed.tools import ErrorFormatter
 
 from .loop import ActiveTurn, Loop
-from .options import AgentLoopConfig, StepSettings
+from .options import ReActLoopConfig, StepSettings
 
-_DEFAULTS = AgentLoopConfig()
+_DEFAULTS = ReActLoopConfig()
 
 
-class AgentLoop(Loop[AgentLoopConfig]):
+class ReActLoop(Loop[ReActLoopConfig]):
     """The built-in ReAct loop: steps, tool execution and output retries.
 
     It repeats model steps until the model answers without calling a tool, a
@@ -28,33 +26,25 @@ class AgentLoop(Loop[AgentLoopConfig]):
     def __init__(
         self,
         *,
-        max_steps: int = _DEFAULTS.max_steps,
         tool_timeout_seconds: float = _DEFAULTS.tool_timeout_seconds,
         max_parallel_tools: int = _DEFAULTS.max_parallel_tools,
         on_max_tokens: TokenLimitBehavior = _DEFAULTS.on_max_tokens,
         output_retries: int = _DEFAULTS.output_retries,
-        final_step: FinalStepPolicy = _DEFAULTS.final_step,
         error_formatter: ErrorFormatter | None = None,
     ) -> None:
         super().__init__(
-            config=AgentLoopConfig(
-                max_steps=max_steps,
+            config=ReActLoopConfig(
                 tool_timeout_seconds=tool_timeout_seconds,
                 max_parallel_tools=max_parallel_tools,
                 on_max_tokens=on_max_tokens,
                 output_retries=output_retries,
-                final_step=final_step,
             )
         )
         self.error_formatter = error_formatter
 
     def __repr__(self) -> str:
         fields = ", ".join(f"{name}={value!r}" for name, value in self.config)
-        return f"AgentLoop({fields})"
-
-    @property
-    def max_steps(self) -> int:
-        return self.config.max_steps
+        return f"ReActLoop({fields})"
 
     @property
     def step_settings(self) -> StepSettings:
@@ -67,41 +57,20 @@ class AgentLoop(Loop[AgentLoopConfig]):
         )
 
     async def run_turn(self, turn: ActiveTurn) -> None:
-        start = await turn.start(max_steps=self.config.max_steps, final_step=self.config.final_step)
-        if await self._ends_continued(turn):
+        await turn.start()
+        if turn.ended:
             return
-        budget = start.limits.token_budget
-        while (progress := turn.progress).step <= progress.max_steps:
-            if budget is not None and turn.spent_tokens >= budget:
-                await turn.end(TurnOutcome.TOKEN_BUDGET)
-                return
+        steps = turn.steps
+        if steps and not await self._continues(turn, steps[-1]):
+            await turn.end()
+            return
+        while True:
             step = await turn.step()
             if step is None:
-                return
-            if progress.is_final_step:
-                await turn.end(TurnOutcome.MAX_STEPS)
                 return
             if not await self._continues(turn, step):
                 await turn.end()
                 return
-        await turn.end(TurnOutcome.MAX_STEPS)
-
-    async def _ends_continued(self, turn: ActiveTurn) -> bool:
-        """End a continued turn whose last step already exhausted or finished it."""
-        steps = turn.steps
-        if not steps:
-            return False
-        progress = turn.progress
-        if (
-            progress.final_step is FinalStepPolicy.SUMMARIZE
-            and steps[-1].number >= progress.max_steps
-        ):
-            await turn.end(TurnOutcome.MAX_STEPS)
-            return True
-        if not await self._continues(turn, steps[-1]):
-            await turn.end()
-            return True
-        return False
 
     async def _continues(self, turn: ActiveTurn, step: Step) -> bool:
         if step.reason == StepOutcome.CONTEXT_LIMIT:

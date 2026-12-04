@@ -4,9 +4,22 @@ Harnessed 0.x is alpha software. The [changelog](../CHANGELOG.md) records the
 version history and upgrade instructions. Published artifacts are listed in
 [GitHub releases](https://github.com/mathisarends/harnessed/releases).
 
-## 0.31.0 (2026-11-29)
+## 0.33.0 (2026-12-04)
 
-Follow the [upgrade guide from 0.30.0](../CHANGELOG.md#upgrade-from-0300).
+[Host binding](reference/sdk.md#host) lets an application share plugin resources
+across isolated sessions. Existing sessions open directly. See the
+[upgrade guide from 0.32.1](../CHANGELOG.md#upgrade-from-0321).
+
+## 0.32.1 (2026-12-03)
+
+Harnessed 0.32.1 adds support for Python 3.15 on Linux, Windows and macOS.
+
+## 0.32.0 (2026-12-02)
+
+[Tool search](guides/tool-search.md) lets models discover deferred tool schemas
+on demand. Existing sessions open directly. For mixed-version deployments,
+upgrade readers before writers. See the
+[upgrade guide from 0.31.0](../CHANGELOG.md#upgrade-from-0310).
 
 ## Compatibility policy
 
@@ -29,7 +42,7 @@ Follow the [upgrade guide from 0.30.0](../CHANGELOG.md#upgrade-from-0300).
   [custom events](guides/events.md) and
   [structured answers](guides/structured-output.md).
 
-Python 3.12, 3.13 and 3.14 are supported on Linux, Windows and macOS. Importing
-any Harnessed subpackage initializes the SDK and loads Pydantic. Provider integrations
-are optional extras. Harnessed is distributed under the
+Harnessed supports Python 3.12 through 3.15 on Linux, Windows and macOS.
+Importing any Harnessed subpackage initializes the SDK and loads Pydantic.
+Provider integrations are optional extras. Harnessed is distributed under the
 [MIT License](https://github.com/mathisarends/harnessed/blob/main/LICENSE).

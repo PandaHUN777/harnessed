@@ -1,5 +1,6 @@
 import asyncio
 import json
+from dataclasses import replace
 from typing import override
 
 from pydantic import BaseModel, ConfigDict
@@ -7,7 +8,14 @@ from pydantic import BaseModel, ConfigDict
 from harnessed.errors import ConfigError
 from harnessed.events import ToolCallFinishedEvent, ToolCallRequestedEvent
 from harnessed.kernel import Inject, Next, PluginScope, hook, needs
-from harnessed.models import AssistantMessage, ModelRequest, ToolMessage, ToolStatus, UserMessage
+from harnessed.models import (
+    AssistantMessage,
+    ModelRequest,
+    SystemMessage,
+    ToolMessage,
+    ToolStatus,
+    UserMessage,
+)
 from harnessed.runtime.hooks import PrepareRequest, SessionAppended
 from harnessed.runtime.plugin import Plugin
 from harnessed.sessions import SessionValue
@@ -66,13 +74,22 @@ class SkillTools(Plugin, slot="skill_tools", provides=SKILL_TOOLS):
         request = await next_()
         # Instructions of a plugin that left the session would name tools that are gone.
         active = {entry.info.name for entry in self._catalog.entries}
-        for name, instructions in self._loaded.items():
-            if name not in active:
-                continue
-            request = request.append_message(
-                UserMessage(f"Loaded skill {name}:\n{instructions}", id=f"skill:{name}")
-            )
-        return request
+        retained = [
+            UserMessage(f"Loaded skill {name}:\n{instructions}", id=f"skill:{name}")
+            for name, instructions in self._loaded.items()
+            if name in active
+        ]
+        if not retained:
+            return request
+        messages = request.messages
+        # Keep retained context after the system prefix and before the conversation.
+        prefix_end = next(
+            (i for i, message in enumerate(messages) if not isinstance(message, SystemMessage)),
+            len(messages),
+        )
+        return replace(
+            request, messages=(*messages[:prefix_end], *retained, *messages[prefix_end:])
+        )
 
     @tool(readonly=True, enabled=_has_skills, output_limit=None)
     async def load_skill(self, name: SkillName) -> LoadedSkill:

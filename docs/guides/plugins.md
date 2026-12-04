@@ -29,15 +29,15 @@ yours. Each session owns its registrations and resources.
 ## Configure the loop and add features
 
 ```python
-from harnessed import Agent, AgentLoop, Approvals, Context
+from harnessed import Agent, Approvals, Context, ReActLoop, StepLimit
 from harnessed.plugins import Filesystem, FilesystemAction, LocalWorkspace
 
 agent = Agent(
     model=model,
-    plugins=[LocalWorkspace(root="."), Filesystem()],
+    plugins=[LocalWorkspace(root="."), Filesystem(), StepLimit(max_steps=50)],
     approvals=Approvals(ask=[FilesystemAction.DELETE]),
     context=Context(max_tool_output_chars=16_000),
-    loop=AgentLoop(max_steps=50, max_parallel_tools=4),
+    loop=ReActLoop(max_parallel_tools=4),
 )
 ```
 
@@ -83,14 +83,15 @@ demand. See [skills a plugin brings](skills.md#skills-a-plugin-brings).
 `Harness(*plugins)` takes an explicit list of capabilities:
 
 ```python
-from harnessed import AgentLoop, Approvals, Harness, SystemPrompt
+from harnessed import Approvals, Harness, ReActLoop, StepLimit, SystemPrompt
 from harnessed.plugins import Filesystem, FilesystemAction, LocalWorkspace
 
 harness = Harness(
     model,
     SystemPrompt("You are a careful coding agent."),
     Approvals(ask=[FilesystemAction.DELETE]),
-    AgentLoop(max_steps=50),
+    ReActLoop(),
+    StepLimit(max_steps=50),
     LocalWorkspace(root="."),
     Filesystem(),
 )
@@ -114,7 +115,7 @@ requirements when a session opens. See the
 ### Write your own loop
 
 The plugin in the `loop` slot decides which steps a turn runs and when it ends.
-`AgentLoop` repeats model steps until the model stops calling tools. Subclass
+`ReActLoop` repeats model steps until the model stops calling tools. Subclass
 `Loop` and implement `run_turn` for another strategy:
 
 ```python
@@ -125,8 +126,8 @@ class SingleStep(Loop):
     """Run at most one model step per turn."""
 
     async def run_turn(self, turn: ActiveTurn) -> None:
-        await turn.start(max_steps=1)
-        if turn.steps or await turn.step() is not None:
+        await turn.start()
+        if not turn.ended and (turn.steps or await turn.step() is not None):
             await turn.end()
 
 
@@ -136,15 +137,14 @@ harness = Harness(model, SingleStep())
 `turn.start()` records the start of the queued turn, or keeps the recorded start
 of a turn that continues after an interruption. `turn.step()` runs one model
 step with its tools, hooks, approvals and output validation, and returns the
-recorded step. It returns `None` when a `PreStep` hook rejected the input, which
-already ended the turn. `turn.may_stop()` is `False` while steered input waits
+recorded step. It returns `None` when a policy ends the turn or a `PreStep` hook rejects its input. `turn.may_stop()` is `False` while steered input waits
 or a plugin's `TurnStopping` hook continues the turn. `turn.end(outcome)`
 records the end. A loop that returns without ending its turn fails the run.
 
-`turn.progress` holds the number of the next step and the step limit. A limit
-passed to `run(max_steps=...)` takes precedence over the one given to
-`turn.start()`, and `turn.step()` raises once it is reached. `turn.steps` and
-`turn.spent_tokens` describe what the turn has recorded so far.
+Mount `StepLimit(max_steps=50)` to bound turns. A limit passed to
+`run(max_steps=...)` overrides the mounted limit for that turn. With neither,
+the default loop runs until completion, cancellation or another stopping
+condition. `turn.steps` and `turn.spent_tokens` describe the recorded work.
 
 Override `step_settings` to return `StepSettings(...)` with another tool
 timeout, tool parallelism, output retry count or error formatter. A session
@@ -696,10 +696,10 @@ describe reusable recipes and acquire no resources.
 Closed loop choices use enums, including `harnessed.models.TokenLimitBehavior`:
 
 ```python
-from harnessed import AgentLoop
+from harnessed import ReActLoop
 from harnessed.models import TokenLimitBehavior
 
-loop = AgentLoop(on_max_tokens=TokenLimitBehavior.CONTINUE)
+loop = ReActLoop(on_max_tokens=TokenLimitBehavior.CONTINUE)
 ```
 
 Plugin mount state, including Rules repetition counters, starts fresh in each live

@@ -4,7 +4,7 @@ import threading
 import pytest
 
 from harnessed import Agent as Application
-from harnessed import AgentLoop, Approvals, Inject, Plugin, PluginScope, ToolContext, hook, tool
+from harnessed import Approvals, Inject, Plugin, PluginScope, ReActLoop, ToolContext, hook, tool
 from harnessed.events import (
     ToolCallFinishedEvent,
     ToolCallRequestedEvent,
@@ -50,7 +50,7 @@ async def test_parallel_execution_overlaps_but_reviews_results_and_history_keep_
     model = ScriptedModel([[ModelChunk(tool_call=call) for call in calls], "done"])
     async with Application(
         model=model,
-        loop=AgentLoop(max_parallel_tools=3),
+        loop=ReActLoop(max_parallel_tools=3),
         approvals=Approvals(default=Decision.ALLOW),
         plugins=[tools],
     ).session() as agent:
@@ -118,7 +118,7 @@ async def test_resource_dependencies_are_fifo_and_do_not_hold_slots_while_waitin
     model = ScriptedModel([[ModelChunk(tool_call=call) for call in calls], "done"])
     async with Application(
         model=model,
-        loop=AgentLoop(max_parallel_tools=2),
+        loop=ReActLoop(max_parallel_tools=2),
         approvals=Approvals(default=Decision.ALLOW),
         plugins=[tools],
     ).session() as agent:
@@ -239,7 +239,7 @@ async def test_global_parallel_limit_bounds_execution_and_can_force_serial_mode(
     model = ScriptedModel([[ModelChunk(tool_call=call) for call in calls], "done"])
     async with Application(
         model=model,
-        loop=AgentLoop(max_parallel_tools=limit),
+        loop=ReActLoop(max_parallel_tools=limit),
         approvals=Approvals(default=Decision.ALLOW),
         plugins=[tools],
     ).session() as agent:
@@ -461,7 +461,7 @@ async def test_sync_timeout_keeps_resource_until_the_worker_finishes():
     model = ScriptedModel([[ModelChunk(tool_call=call) for call in calls], "done"])
     async with Application(
         model=model,
-        loop=AgentLoop(max_parallel_tools=2),
+        loop=ReActLoop(max_parallel_tools=2),
         approvals=Approvals(default=Decision.ALLOW),
         plugins=[tools],
     ).session() as agent:
@@ -544,7 +544,7 @@ def test_parallel_limit_is_validated(limit):
     with pytest.raises(ValueError, match="max_parallel_tools"):
         Application(
             model=ScriptedModel([]),
-            loop=AgentLoop(max_parallel_tools=limit),
+            loop=ReActLoop(max_parallel_tools=limit),
             approvals=Approvals(default=Decision.ALLOW),
         )
 
@@ -581,7 +581,7 @@ async def test_calls_waiting_for_approval_do_not_hold_parallel_slots():
     model = ScriptedModel([[ModelChunk(tool_call=call) for call in calls], "done"])
     async with Application(
         model=model,
-        loop=AgentLoop(max_parallel_tools=2),
+        loop=ReActLoop(max_parallel_tools=2),
         approvals=Approvals(ask=[tools.publish], default=Decision.ALLOW, approver=approver),
         plugins=[tools],
     ).session() as session:
@@ -625,7 +625,7 @@ async def test_more_approval_questions_than_slots_are_pending_together():
     model = ScriptedModel([[ModelChunk(tool_call=call) for call in calls], "done"])
     async with Application(
         model=model,
-        loop=AgentLoop(max_parallel_tools=slots),
+        loop=ReActLoop(max_parallel_tools=slots),
         approvals=Approvals(ask=[tools.publish], approver=approver),
         plugins=[tools],
     ).session() as session:

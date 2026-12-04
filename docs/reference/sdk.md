@@ -117,7 +117,9 @@ HTTP through FastMCP. `auth` accepts a bearer-token string, `"oauth"` or an
 `httpx.Auth` instance. `MCP.stdio(name, *, command, args=(), env=None, cwd=None, ...)`
 connects to an installed stdio MCP server, managing its subprocess for the client.
 Both accept `include_tools=None`, `readonly_tools=()`,
-`startup_timeout_seconds=10.0`, `call_timeout_seconds=60.0`, `parallel=False` and `enabled=True`.
+`startup_timeout_seconds=10.0`, `call_timeout_seconds=60.0`, `parallel=False`, `enabled=True`
+and `deferred=False`; `deferred=True` holds back every schema of the server until
+[tool search](../guides/tool-search.md) reveals it.
 `MCP(name, *, transport: MCPTransport, ...)` accepts a custom transport recipe
 implementing `create() -> fastmcp.client.transports.ClientTransport`.
 Each mount owns one connection and a fixed catalog of namespaced tools. See
@@ -273,7 +275,7 @@ context, system prompt, approvals, loop, skill tools and the supplied `plugins`.
 | approvals | Application approval rules, defaulting to allow |
 | context | A `ContextStrategy`; defaults to `Context()` with the context window, tool output character limit and optional history compaction. A summarization model name is resolved when the agent is built |
 | plugins | Iterable of Plugin instances and nested lists or tuples, flattened in order |
-| loop | A `Loop`; defaults to `AgentLoop()` with step limits, tool execution and output retries |
+| loop | A `Loop`; defaults to `ReActLoop()` with unbounded steps, tool execution and output retries |
 | plugin_validation | ERROR rejects unresolved plugins at session startup; WARN emits PluginDependencyWarning and retains them for later activation |
 | agent.plugins | Flat tuple of every plugin a session mounts: the ones placed for the other arguments, then `plugins` |
 | agent.model, agent.instructions, agent.approvals, agent.context, agent.loop | The values the agent was built from |
@@ -337,6 +339,65 @@ tuple contains immutable `PluginDependencyIssue` snapshots with `.plugin`
 and permits later activation. Setup failures still propagate in either mode.
 See [startup validation](../guides/plugins.md#session-startup-validation).
 
+## Host
+
+Use a `Host` when several sessions share a resource such as a connection pool.
+`host.bind(definition)` accepts an `Agent` or a low-level `Harness` and returns a
+`SessionRunner` with the usual `run()`, `session()` and `child_session()` methods.
+Binding is synchronous and side-effect free. The same definition can run standalone
+or against other hosts at the same time.
+
+```python
+from dataclasses import dataclass
+
+from harnessed import Agent, Host, Plugin, Service, needs, tool
+
+
+@dataclass(frozen=True)
+class Products:
+    names: tuple[str, ...]
+
+
+class Catalog(Plugin):
+    products = needs(Products)
+
+    @tool(readonly=True)
+    def list_products(self) -> list[str]:
+        """List the products in the shared catalog."""
+        return list(self.products.names)
+
+
+catalog = Agent(model="openai:gpt-5", plugins=[Catalog()])
+products = Products(("tea", "coffee"))
+async with Host(Service(Products, products)) as host:
+    shop = host.bind(catalog)
+    answer = await shop.run("Which products do you carry?")
+    async with shop.session() as conversation:
+        await conversation.run("Tell me about tea.")
+```
+
+A host takes plugins and nested plugin lists or tuples. Entering it mounts and
+validates them once. Host plugins publish services with `scope.provide()`, own
+resources with `scope.enter()` or `scope.effect()`, and can observe session hooks.
+A session resolves local services first, then host services. Sibling sessions
+have separate tools, plugin activations, event listeners, diagnostics and histories.
+A host hook receives events from every session. Use the event's session identity
+when keeping per-conversation state.
+
+Host plugins that start work can declare `binder = needs(AgentBinder)`, call
+`self.binder.bind(worker)` during setup and use the runner once host startup has
+finished. The built-in `Subagents` plugin binds its configured agent definitions
+to the parent's host. Explicit runners and custom child factories keep their
+own session-opening behavior.
+
+`host[Key]` and `host.get(Key)` expose live services to application code.
+Opening a session or looking up a service outside a running host raises
+`harnessed.errors.HostClosed`. At exit the host stops accepting sessions,
+cancels unfinished session startup, closes live sessions (interrupting active turns),
+then releases its plugins. Normal session exit releases resources immediately.
+`host.describe()` and `runner.describe().host` expose static plugin declarations
+before opening resources. Services provided dynamically in setup resolve at runtime.
+
 ## Harness
 
 `Harness(*plugins, plugin_validation=PluginValidation.ERROR)` opens sessions from
@@ -344,13 +405,13 @@ an explicit plugin list. Nested lists and tuples are flattened. List a `Model`
 and a `SystemPrompt` directly as values shared by every session.
 `Harness` has the `plugins`, `prompt`, `describe()`, `session()`, `run()` and
 `child_session()` members listed for `Agent`. Import `Harness`, `SystemPrompt`,
-`AgentLoop`, `Approvals`, `Context`, `TokenEstimates`, `SkillTools` and `Service`
+`ReActLoop`, `Approvals`, `Context`, `TokenEstimates`, `SkillTools` and `Service`
 from `harnessed`.
 
 | Slot | Plugin | Without it |
 | --- | --- | --- |
 | model | A `Model`, or `Service(Model, model)` | The session does not open |
-| loop | A `Loop`, such as `AgentLoop(...)` | `ConfigError` when the harness is built |
+| loop | A `Loop`, such as `ReActLoop(...)` | `ConfigError` when the harness is built |
 | prompt | A `SystemPrompt`; the prompt renderer mounts at its position | The renderer mounts first and renders the plugins' instructions and skills alone |
 | approvals | `Approvals(...)` | Every tool runs |
 | context | A `ContextStrategy`, such as `Context(...)` | No input budget; nothing is compacted and `session.compact()` returns `None`; tool output is limited to 32,000 characters |
@@ -380,17 +441,16 @@ over `Harness`.
 
 A `Loop` is the plugin in the `loop` slot. Import `Loop`, `ActiveTurn` and
 `StepSettings` from `harnessed`. The session reads the loop at the start of each
-turn and calls `run_turn(turn)`. `AgentLoop` is written against this contract.
+turn and calls `run_turn(turn)`. `ReActLoop` is written against this contract.
 See [writing a loop](../guides/plugins.md#write-your-own-loop).
 
 | Member | Behavior |
 | --- | --- |
 | `Loop.run_turn(turn)` | Start the turn, run its steps and record its end. Returning with the turn open raises `RuntimeError` and fails the run |
-| `Loop.step_settings` | The `StepSettings` of this loop's steps, read once per turn; defaults to those of `AgentLoop()` |
+| `Loop.step_settings` | The `StepSettings` of this loop's steps, read once per turn; defaults to those of `ReActLoop()` |
 | `turn.id` | The turn's identifier |
-| `await turn.start(max_steps=..., final_step=FinalStepPolicy.NONE)` | Record and return the `TurnStartedEvent` of the queued turn. A continued turn keeps its recorded start. A step limit submitted with the input takes precedence |
-| `turn.progress` | `TurnProgress` of the next step: its number, the step limit and the final-step policy |
-| `await turn.step()` | Run one model step and return its record, or `None` when a `PreStep` hook rejected the input and ended the turn. Raises `RuntimeError` past the step limit |
+| `await turn.start()` | Record and return the `TurnStartedEvent` of the queued turn. A continued turn keeps its recorded start. A step limit submitted with the input takes precedence |
+| `await turn.step()` | Run one model step and return its record, or `None` when the turn ends through input rejection, a step policy, or its reserved summary |
 | `turn.steps` | The steps recorded so far, including those from before an interruption |
 | `turn.spent_tokens` | Input and output tokens billed so far in the turn |
 | `await turn.may_stop()` | `False` while steered input waits or a `TurnStopping` hook continues the turn |
@@ -411,7 +471,7 @@ with history compaction. See
 | Member | Behavior |
 | --- | --- |
 | `await strategy.prepare(request, model=...)` | Return the `ModelRequest` to send for a step |
-| `await strategy.recover(request, model=...)` | Called after a context overflow when another step remains and no reply has been recorded for the attempt. `True` makes the next step eligible for a retry, and `False` propagates `ContextLengthExceeded`. `AgentLoop` allows one context retry per turn |
+| `await strategy.recover(request, model=...)` | Called after a context overflow when another step remains and no reply has been recorded for the attempt. `True` makes the next step eligible for a retry, and `False` propagates `ContextLengthExceeded`. `ReActLoop` allows one context retry per turn |
 | `await strategy.compact(request, model=...)` | Called for `session.compact()`; returns the recorded `CompactionAppliedEvent` or `None` |
 
 ## Composition
@@ -553,11 +613,11 @@ exceeds `commit_timeout_seconds` raises `CommitTimeout`, and `on_max_tokens=FAIL
 raises `OutputTokenLimit`.
 See [session boundaries and restart behavior](../guides/sessions.md).
 
-Use `AgentLoop` for step limits, parallelism, tool timeouts and output retries.
+Use `StepLimit(max_steps=32)` to restore the previous 32-step default. Use `ReActLoop` for parallelism, tool timeouts and output retries.
 Use `Context` for input tokens, output reserve, tool result length and compaction.
-Per-run `max_steps=` and `token_budget=` narrow execution for a single turn.
+Per-run `max_steps=` and `token_budget=` configure a single turn.
 
-`AgentLoop(final_step=FinalStepPolicy.SUMMARIZE)` reserves the last available
+`StepLimit(max_steps=8, final_step=FinalStepPolicy.SUMMARIZE)` reserves the last available
 step for an action-free text summary. Import `FinalStepPolicy` from
 `harnessed`; the default is `NONE`. The summary returns `MAX_STEPS` with
 `completed=False`, respects per-run limits and produces only `result.text`, even
@@ -648,6 +708,7 @@ Each name has one import home:
 | Plugin / @tool | Class-based reusable capability |
 | @tool(description="...") | Explicit model-facing description; None falls back to the docstring |
 | @tool(enabled=True \| False \| predicate) | Per-tool visibility and execution condition; synchronous predicates use Inject and mounted instance state |
+| @tool(deferred=True) | Declare the tool without its schema until `ToolSearch` from `harnessed.plugins` reveals it; execution is unaffected. See [tool search](../guides/tool-search.md) |
 | Annotated[T, ToolParameter(enabled=True \| False \| predicate)] | Per-activation parameter visibility and acceptance; requires a default, supports signature-derived arguments |
 | @tool(metadata=(value, ...)) | Immutable application annotations keyed by exact type; no automatic model or persistence effect |
 | @tool(chain=ToolChain.STOP_AFTER) | Run this tool, then skip remaining calls from the same model response; default CONTINUE |
@@ -726,11 +787,15 @@ from `harnessed` reads `M | None` from a call's raw arguments without raising.
 See [tool call envelopes](../guides/tools.md#tool-call-envelopes) and
 [envelopes for every tool](../guides/tools.md#envelopes-for-every-tool).
 Skipped calls have `ToolStatus.SKIPPED` and retain their model-history pairing.
-`PreStep.progress` and `PrepareRequest.progress` are a frozen `TurnProgress`
+`PreStep` and `PrepareRequest` expose the current `step` and an optional `budget`.
+On bounded turns the budget is a frozen `StepBudget`
 (`turn_id`, `step`, `max_steps`, `final_step`). `max_steps` is the effective turn
 limit; `remaining_steps` includes the current step, `is_last_step` indicates one
 remaining step, `is_final_step` identifies an action-free reserved summary, and
 `last_tool_step` is the last step that offers tools.
+
+`BeforeNextStep` runs before each additional step, including after resume. Return a
+`TurnOutcome` to end the turn or `None` to allow other policies to decide.
 
 `PreStep` runs in the harness before the model call. Its `StepDecision` accepts
 or filters queued input messages; `StepDecision.reject()` ends the turn without

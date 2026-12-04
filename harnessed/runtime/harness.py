@@ -1,7 +1,9 @@
-from collections.abc import AsyncGenerator, Iterable, Iterator, Sequence
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Iterator, Sequence
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import dataclass
+from functools import partial
 from itertools import chain
-from typing import Any, Unpack, overload
+from typing import Any, Protocol, Unpack, overload
 
 from harnessed.approvals.responders import PARENT_APPROVER
 from harnessed.children import ChildSessionRequest
@@ -32,66 +34,39 @@ from .session import Session
 type _PluginEntry = Plugin | Model | SystemPrompt | Sequence[_PluginEntry]
 
 
-class Harness:
-    """Open sessions from an explicit plugin list; nothing else is mounted.
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionOpening:
+    state: SessionState | SessionRecovery | None = None
+    id: str | None = None
+    store: SessionStore | None = None
+    commit_timeout_seconds: float | None = None
+    restore_outputs: Iterable[type[Any] | OutputContract[Any]] = ()
+    child: ChildSessionRequest | None = None
 
-    The model, the system prompt, the loop, approvals and the context policy
-    fill the ``model``, ``prompt``, ``loop``, ``approvals`` and ``context``
-    slots. Only a loop is required. Without approvals every tool runs. Without
-    a context strategy requests are sent as they are, nothing is compacted and
-    only the default tool output limit applies.
-    ``Agent`` builds this list from keyword arguments.
 
-    A ``Model`` and a ``SystemPrompt`` are values shared by every session rather
-    than plugins rebuilt per session. List them as they are: the harness
-    publishes the model as ``Service(Model, model)`` and mounts the prompt
-    renderer where the ``SystemPrompt`` stands. Without one the renderer mounts
-    first and renders the plugins' instructions alone.
+class SessionOwner(Protocol):
+    def __call__[T](
+        self, prepare: Callable[[Scope], Awaitable[T]], /
+    ) -> AbstractAsyncContextManager[T]:
+        """Own startup and cleanup of a fresh scope around the prepared session."""
+        ...
 
-    ``TokenEstimates()`` provides the token counter that ``Context`` and other
-    plugins need, and ``SkillTools()`` the tools that load the skills plugins
-    bring. Plugins that bring skills require it.
 
-    Nested lists and tuples are flattened in the supplied order. The session
-    log, tool registry and system prompt store are the fixed vocabulary plugins
-    build on. Each opened session owns its runtime and plugin lifetimes, and the
-    caller receives and owns the conversation state.
-    """
+class SessionRunner:
+    """Open sessions and run turns with a configured composition and resource lifetime."""
 
     def __init__(
         self,
-        *plugins: _PluginEntry,
-        plugin_validation: PluginValidation = PluginValidation.ERROR,
+        prepare_session: Callable[[SessionOpening, Scope], Awaitable[Session]],
+        owner: SessionOwner,
+        description: CompositionDescription,
     ) -> None:
-        self.plugin_validation = PluginValidation(plugin_validation)
-        listed = tuple(_flatten_plugins(plugins))
-        renderer = next((plugin for plugin in listed if isinstance(plugin, PromptRenderer)), None)
-        if renderer is None:
-            # Plugin instructions are rendered even when the application lists no text.
-            renderer = PromptRenderer()
-            listed = (renderer, *listed)
-        self.plugins = listed
-        self._fixed = (RuntimeServices(),)
-        self._description = compose_plugins(self.plugins, fixed=self._fixed)
-        if not any(isinstance(plugin, Loop) for plugin in self.plugins):
-            raise ConfigError("No Loop fills the 'loop' slot; add AgentLoop() or use Agent(...)")
-        contributions = [plugin.prompt_contribution() for plugin in self.plugins]
-        self._skills = tuple(
-            contribution
-            for plugin in self.plugins
-            if (contribution := plugin.skill_contribution()) is not None
-        )
-        if self._skills:
-            contributions.append(skill_prompt(self._skills))
-        self.prompt = PromptComposition(renderer.document, contributions)
-        self._events = EventRegistry(chain.from_iterable(map(plugin_events, self.plugins)))
+        self._prepare_session = prepare_session
+        self._owner = owner
+        self._description = description
 
     def describe(self) -> CompositionDescription:
-        """Inspect every plugin a session mounts and its declarations, without mounting.
-
-        ``plugins`` holds the list in mount order and ``fixed`` the services
-        mounted before it.
-        """
+        """Inspect the configured plugins and their service declarations without mounting."""
         return self._description
 
     @asynccontextmanager
@@ -119,24 +94,26 @@ class Harness:
         open turn. Interrupted activity is repaired on open. With a store, only
         a ``SessionState`` for a session the store does not hold is accepted.
         """
-        async with self._open_session(
+        opening = SessionOpening(
             state=state,
             id=id,
             store=store,
             commit_timeout_seconds=commit_timeout_seconds,
             restore_outputs=restore_outputs,
-        ) as session:
+        )
+        async with self._owner(partial(self._prepare_session, opening)) as session:
             yield session
 
     @asynccontextmanager
     async def child_session(self, request: ChildSessionRequest) -> AsyncGenerator[Session]:
         """Open a fresh isolated session for a parent-owned delegation."""
-        async with self._open_session(
+        opening = SessionOpening(
             id=request.session_id,
             store=request.store,
             commit_timeout_seconds=request.commit_timeout_seconds,
             child=request,
-        ) as session:
+        )
+        async with self._owner(partial(self._prepare_session, opening)) as session:
             yield session
 
     @overload
@@ -171,49 +148,104 @@ class Harness:
         async with self.session(state=state) as session:
             return await session.run(content, output=output, **options)
 
-    @asynccontextmanager
-    async def _open_session(
+
+class Harness(SessionRunner):
+    """Open sessions from an explicit plugin list; nothing else is mounted.
+
+    The model, the system prompt, the loop, approvals and the context policy
+    fill the ``model``, ``prompt``, ``loop``, ``approvals`` and ``context``
+    slots. Only a loop is required. Without approvals every tool runs. Without
+    a context strategy requests are sent as they are, nothing is compacted and
+    only the default tool output limit applies.
+    ``Agent`` builds this list from keyword arguments.
+
+    A ``Model`` and a ``SystemPrompt`` are values shared by every session rather
+    than plugins rebuilt per session. List them as they are: the harness
+    publishes the model as ``Service(Model, model)`` and mounts the prompt
+    renderer where the ``SystemPrompt`` stands. Without one the renderer mounts
+    first and renders the plugins' instructions alone.
+
+    ``TokenEstimates()`` provides the token counter that ``Context`` and other
+    plugins need, and ``SkillTools()`` the tools that load the skills plugins
+    bring. Plugins that bring skills require it.
+
+    Nested lists and tuples are flattened in the supplied order. The session
+    log, tool registry and system prompt store are the fixed vocabulary plugins
+    build on. Each opened session owns its runtime and plugin lifetimes, and the
+    caller receives and owns the conversation state.
+    """
+
+    def __init__(
         self,
-        *,
-        state: SessionState | SessionRecovery | None = None,
-        id: str | None = None,
-        store: SessionStore | None = None,
-        commit_timeout_seconds: float | None = None,
-        restore_outputs: Iterable[type[Any] | OutputContract[Any]] = (),
-        child: ChildSessionRequest | None = None,
-    ) -> AsyncGenerator[Session]:
-        async with Scope() as scope:
-            if child is not None:
-                scope.provide(ChildSessionRequest, child)
-                scope.provide(PARENT_APPROVER, child.approver)
-            scope.provide(EventRegistry, self._events.copy())
-            # Validators are per session, so dynamic output types never leak between them.
-            outputs = OutputTypes()
-            for output in restore_outputs:
-                outputs.register(output)
-            scope.provide(OutputTypes, outputs)
-            # A context policy in the list publishes its own limit over this default.
-            scope.provide(ToolOutputLimit, ToolOutputLimit())
-            scope.provide(PromptComposition, self.prompt)
-            skills = SkillRegistry(configured=self._skills)
-            if self._skills and not any(isinstance(plugin, SkillTools) for plugin in self.plugins):
-                await skills.validate_without_tools()
-            scope.provide(SkillRegistry, skills)
-            scope.provide(SkillCatalog, skills)
-            await scope.install(self._fixed, settle=True)
-            pending = await scope.install_available(self.plugins)
-            yield await open_session(
-                scope,
-                state,
-                pending=pending,
-                plugin_validation=self.plugin_validation,
-                store=store,
-                commit_timeout_seconds=commit_timeout_seconds,
-                id=id,
-            )
+        *plugins: _PluginEntry,
+        plugin_validation: PluginValidation = PluginValidation.ERROR,
+    ) -> None:
+        self.plugin_validation = PluginValidation(plugin_validation)
+        listed = tuple(flatten_plugins(plugins))
+        renderer = next((plugin for plugin in listed if isinstance(plugin, PromptRenderer)), None)
+        if renderer is None:
+            # Plugin instructions are rendered even when the application lists no text.
+            renderer = PromptRenderer()
+            listed = (renderer, *listed)
+        self.plugins = listed
+        self._fixed = (RuntimeServices(),)
+        description = compose_plugins(self.plugins, fixed=self._fixed)
+        if not any(isinstance(plugin, Loop) for plugin in self.plugins):
+            raise ConfigError("No Loop fills the 'loop' slot; add ReActLoop() or use Agent(...)")
+        contributions = [plugin.prompt_contribution() for plugin in self.plugins]
+        self._skills = tuple(
+            contribution
+            for plugin in self.plugins
+            if (contribution := plugin.skill_contribution()) is not None
+        )
+        if self._skills:
+            contributions.append(skill_prompt(self._skills))
+        self.prompt = PromptComposition(renderer.document, contributions)
+        self._events = EventRegistry(chain.from_iterable(map(plugin_events, self.plugins)))
+
+        super().__init__(self.prepare_session, _standalone_session, description)
+
+    async def prepare_session(self, opening: SessionOpening, scope: Scope) -> Session:
+        """Mount this definition in an owned session scope."""
+        if opening.child is not None:
+            scope.provide(ChildSessionRequest, opening.child)
+            scope.provide(PARENT_APPROVER, opening.child.approver)
+        scope.provide(EventRegistry, self._events.copy())
+        # Validators are per session, so dynamic output types never leak between them.
+        outputs = OutputTypes()
+        for output in opening.restore_outputs:
+            outputs.register(output)
+        scope.provide(OutputTypes, outputs)
+        # A context policy in the list publishes its own limit over this default.
+        scope.provide(ToolOutputLimit, ToolOutputLimit())
+        scope.provide(PromptComposition, self.prompt)
+        skills = SkillRegistry(configured=self._skills)
+        if self._skills and not any(isinstance(plugin, SkillTools) for plugin in self.plugins):
+            await skills.validate_without_tools()
+        scope.provide(SkillRegistry, skills)
+        scope.provide(SkillCatalog, skills)
+        await scope.install(self._fixed, settle=True)
+        pending = await scope.install_available(self.plugins)
+        return await open_session(
+            scope,
+            opening.state,
+            pending=pending,
+            plugin_validation=self.plugin_validation,
+            store=opening.store,
+            commit_timeout_seconds=opening.commit_timeout_seconds,
+            id=opening.id,
+        )
 
 
-def _flatten_plugins(plugins: Iterable[_PluginEntry]) -> Iterator[Plugin]:
+@asynccontextmanager
+async def _standalone_session[T](
+    prepare: Callable[[Scope], Awaitable[T]],
+) -> AsyncGenerator[T, None]:
+    async with Scope() as scope:
+        yield await prepare(scope)
+
+
+def flatten_plugins(plugins: Iterable[_PluginEntry]) -> Iterator[Plugin]:
     stack = [(plugins, iter(plugins))]
     active_groups = {id(plugins)}
     while stack:

@@ -6,12 +6,12 @@ import pytest
 
 from harnessed import (
     Agent,
-    AgentLoop,
     Approvals,
     Decision,
     Inject,
     Plugin,
     PluginScope,
+    ReActLoop,
     ToolContext,
     hook,
     needs,
@@ -504,7 +504,7 @@ async def test_delegate_overrides_ordinary_tool_timeout():
 
     parent = Agent(
         model=ScriptedModel([[ModelChunk(tool_call=delegate())], "Parent answer"]),
-        loop=AgentLoop(tool_timeout_seconds=0.001),
+        loop=ReActLoop(tool_timeout_seconds=0.001),
         approvals=Approvals(default=Decision.ALLOW),
         plugins=[Subagents({"review": Agent(model=CallbackModel(respond))})],
     )

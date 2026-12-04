@@ -4,13 +4,13 @@ import pytest
 
 from harnessed import Agent as Application
 from harnessed import (
-    AgentLoop,
     Approvals,
     Inject,
     Plugin,
     PluginScope,
     Service,
     Session,
+    StepLimit,
     ToolContext,
     hook,
     needs,
@@ -395,9 +395,8 @@ async def test_same_harness_rejects_two_live_writers_and_max_steps_bounds_the_lo
     model = ScriptedModel([[ModelChunk(tool_call=ToolCall("again"))]] * 2)
     harness = Application(
         model=model,
-        loop=AgentLoop(max_steps=2),
         approvals=Approvals(default=Decision.ALLOW),
-        plugins=[bundle],
+        plugins=[bundle, StepLimit(max_steps=2)],
     )
     async with harness.session() as agent:
         agent_audit = Audit(agent)

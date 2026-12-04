@@ -2,6 +2,7 @@ from harnessed.context.compaction import DeferCompaction
 from harnessed.context.compaction_notes import PrepareCompaction
 from harnessed.kernel import Priority
 from harnessed.runtime.hooks import (
+    BeforeNextStep,
     ExecuteTool,
     Next,
     OutputDecision,
@@ -13,14 +14,15 @@ from harnessed.runtime.hooks import (
     SessionAborting,
     SessionClosing,
     SessionOpened,
+    StepBudget,
     StepDecision,
     StreamModel,
     ToolPolicy,
-    TurnProgress,
     TurnStopping,
 )
 
 __all__ = [
+    "BeforeNextStep",
     "DeferCompaction",
     "ExecuteTool",
     "Next",
@@ -35,9 +37,9 @@ __all__ = [
     "SessionAborting",
     "SessionClosing",
     "SessionOpened",
+    "StepBudget",
     "StepDecision",
     "StreamModel",
     "ToolPolicy",
-    "TurnProgress",
     "TurnStopping",
 ]

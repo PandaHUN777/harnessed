@@ -15,7 +15,7 @@ A plugin keeps its tools, instructions and event hooks together and reaches othe
 plugins through typed services, on a dependency-injection kernel inspired by
 [Cordis](https://github.com/cordiverse/cordis).
 
-Python **3.12-3.14**, Pydantic v2. Optional provider integrations use PydanticAI's
+Python **3.12-3.15**, Pydantic v2. Optional provider integrations use PydanticAI's
 Direct API.
 
 ## Build an agent

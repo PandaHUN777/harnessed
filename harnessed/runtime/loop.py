@@ -14,9 +14,10 @@ from harnessed.sessions.turns import Step, recorded_usage
 from harnessed.tracing import span
 
 from .control import SessionControl
-from .hooks import TurnProgress, TurnStopping
+from .hooks import BeforeNextStep, StepBudget, TurnStopping
 from .options import StepSettings
 from .plugin import Plugin
+from .step_limit import StepLimit
 from .stepper import StepRunner
 
 
@@ -44,20 +45,13 @@ class ActiveTurn:
         self._steps = steps
         self._context = context
         self._start: TurnStartedEvent | None = None
-        self._progress: TurnProgress | None = None
+        self._next_step = 1
         self._ended = False
 
     @property
     def ended(self) -> bool:
         """Whether the end of the turn is recorded."""
         return self._ended
-
-    @property
-    def progress(self) -> TurnProgress:
-        """The number of the next step, the step limit and the final-step policy."""
-        if self._progress is None:
-            raise RuntimeError("Start the turn before reading its progress or running a step")
-        return self._progress
 
     @property
     def steps(self) -> tuple[Step, ...]:
@@ -72,49 +66,51 @@ class ActiveTurn:
         usage = recorded_usage(events)
         return usage.total_tokens
 
-    async def start(
-        self, *, max_steps: int, final_step: FinalStepPolicy = FinalStepPolicy.NONE
-    ) -> TurnStartedEvent:
-        """Record the start of the queued turn; a continued turn keeps its recorded start.
-
-        ``max_steps`` and ``final_step`` are the loop's own settings. A step limit
-        submitted with the input takes precedence over ``max_steps``.
-        """
+    async def start(self) -> TurnStartedEvent:
+        """Start the turn or restore its recorded budget and next step."""
         if self._start is not None:
             return self._start
         previous = self._log.open_turn
         if previous is None:
-            start = self._queued_start(max_steps, final_step)
+            start = self._queued_start()
             await self._log.append(start)
-            next_step = 1
         else:
             start = previous.start
-            next_step = len(previous.steps) + 1
+            self._next_step = len(previous.steps) + 1
+            if (
+                previous.steps
+                and start.final_step is FinalStepPolicy.SUMMARIZE
+                and previous.steps[-1].number == start.limits.max_steps
+            ):
+                await self.end(TurnOutcome.MAX_STEPS)
         self._start = start
-        self._progress = TurnProgress(
-            self.id, next_step, start.limits.max_steps or max_steps, start.final_step
-        )
         return start
 
     async def step(self) -> Step | None:
-        """Run one model step with its tools and return its record.
-
-        ``None`` means a ``PreStep`` hook rejected the input, which ended the turn.
-        """
+        """Run one model step with its tools, or return None when the turn ends."""
         start = self._start
-        if start is None or self._ended:
-            raise RuntimeError("A step needs a started turn that has not ended")
-        progress = self.progress
-        if progress.step > progress.max_steps:
-            # The limit submitted with a run binds every loop.
-            raise RuntimeError("The step limit is reached; end the turn with TurnOutcome.MAX_STEPS")
-        with self._step_span(progress.step):
-            ran = await self._steps.run(progress, start.settings)
+        if start is None:
+            raise RuntimeError("Start the turn before running a step")
+        if self._ended:
+            return None
+        step = self._next_step
+        budget = StepBudget.for_step(start, step)
+        await self._control.checkpoint()
+        await self._scope.settle()
+        outcome = await self._step_outcome(start, step, budget=budget)
+        if outcome is not None:
+            await self.end(outcome)
+            return None
+        with self._step_span(step):
+            ran = await self._steps.run(start, step, budget=budget)
         if not ran:
             self._ended = True
             return None
-        self._progress = replace(progress, step=progress.step + 1)
+        self._next_step += 1
         await self._control.checkpoint()
+        if budget is not None and budget.is_final_step:
+            await self.end(TurnOutcome.MAX_STEPS)
+            return None
         return self.steps[-1]
 
     async def may_stop(self) -> bool:
@@ -133,16 +129,34 @@ class ActiveTurn:
         await self._log.append(TurnEndedEvent(self.id, outcome))
         self._ended = True
 
-    def _queued_start(self, max_steps: int, final_step: FinalStepPolicy) -> TurnStartedEvent:
+    async def _step_outcome(
+        self, start: TurnStartedEvent, step: int, *, budget: StepBudget | None
+    ) -> TurnOutcome | None:
+        if budget is not None and budget.remaining_steps == 0:
+            return TurnOutcome.MAX_STEPS
+        token_budget = start.limits.token_budget
+        if token_budget is not None and self.spent_tokens >= token_budget:
+            return TurnOutcome.TOKEN_BUDGET
+        if step == 1:
+            return None
+        return await self._scope.dispatch(BeforeNextStep(self._context, step, budget))
+
+    def _queued_start(self) -> TurnStartedEvent:
         candidates = self._log.inbox.next_turn or self._log.inbox.next_step
         first = candidates[0] if candidates else None
         limits = first.limits if first is not None else TurnLimits()
+        policy = self._scope.get(StepLimit)
+        final_step = FinalStepPolicy.NONE
+        if policy is not None:
+            final_step = policy.config.final_step
+            if limits.max_steps is None:
+                limits = replace(limits, max_steps=policy.config.max_steps)
         return TurnStartedEvent(
             self.id,
             first.message.id if first is not None else None,
             first.settings if first is not None else GenerationSettings(),
             output_schema=first.output_schema if first is not None else None,
-            limits=replace(limits, max_steps=limits.max_steps or max_steps),
+            limits=limits,
             final_step=final_step,
         )
 
@@ -167,7 +181,7 @@ class Loop[ConfigT: BaseModel](Plugin[ConfigT], slot="loop", provides=True):
     """Decide which steps a turn runs and when it ends; fills the ``loop`` slot.
 
     The session reads the loop at the start of every turn, so a loop mounted
-    later drives the following turns. ``AgentLoop`` is the built-in loop.
+    later drives the following turns. ``ReActLoop`` is the built-in loop.
     """
 
     @property

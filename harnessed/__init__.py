@@ -11,14 +11,16 @@ from .kernel import Inject, PluginScope, PluginState, hook, needs, observes
 from .models import Decision
 from .output import OutputContract
 from .prompts import Instructions, SystemPrompt
-from .runtime.agent_loop import AgentLoop
 from .runtime.attachments import File, Image
 from .runtime.composition import PluginValidation
-from .runtime.harness import Harness
+from .runtime.harness import Harness, SessionRunner
+from .runtime.host import AgentBinder, Host
 from .runtime.loop import ActiveTurn, Loop
 from .runtime.options import StepSettings
 from .runtime.plugin import Plugin, PluginConfig, Service
+from .runtime.react_loop import ReActLoop
 from .runtime.session import Session
+from .runtime.step_limit import StepLimit
 from .sessions.result import RunResult
 from .skills import Skill, SkillSource
 from .skills.tools import SkillTools
@@ -30,7 +32,7 @@ logger.addHandler(logging.NullHandler())
 __all__ = [
     "ActiveTurn",
     "Agent",
-    "AgentLoop",
+    "AgentBinder",
     "Approvals",
     "AutoReview",
     "Compaction",
@@ -40,6 +42,7 @@ __all__ = [
     "File",
     "FinalStepPolicy",
     "Harness",
+    "Host",
     "Image",
     "Inject",
     "Instructions",
@@ -50,13 +53,16 @@ __all__ = [
     "PluginScope",
     "PluginState",
     "PluginValidation",
+    "ReActLoop",
     "RunResult",
     "Service",
     "Session",
+    "SessionRunner",
     "SessionStatus",
     "Skill",
     "SkillSource",
     "SkillTools",
+    "StepLimit",
     "StepSettings",
     "SystemPrompt",
     "TokenEstimates",

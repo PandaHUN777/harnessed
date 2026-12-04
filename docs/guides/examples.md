@@ -155,7 +155,7 @@ adapter.
 
 `uv run python -m examples.plugin_authoring.01_explicit_composition` shares a
 composition through an ordinary function returning plugins, configures the loop
-with `AgentLoop`, prints the static description and shows a duplicate slot raising
+with `ReActLoop`, prints the static description and shows a duplicate slot raising
 `PluginConflict`. See [composition](plugins.md#share-compositions-with-ordinary-functions).
 
 ### System prompt composition

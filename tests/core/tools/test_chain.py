@@ -4,7 +4,7 @@ from dataclasses import replace
 import pytest
 from pydantic import ValidationError
 
-from harnessed import Agent, AgentLoop, Plugin, hook, tool
+from harnessed import Agent, Plugin, ReActLoop, hook, tool
 from harnessed.events import (
     ToolCallFinishedEvent,
     ToolExecutionFinishedEvent,
@@ -117,7 +117,7 @@ async def test_dynamic_parallel_break_drains_started_calls_and_prevents_further_
     calls = [ToolCall("work", {"index": index}) for index in range(5)]
     model = ScriptedModel([[ModelChunk(tool_call=call) for call in calls], "done"])
     async with Agent(
-        model=model, plugins=[Tools()], loop=AgentLoop(max_parallel_tools=2)
+        model=model, plugins=[Tools()], loop=ReActLoop(max_parallel_tools=2)
     ).session() as s:
         s.scope.on(ToolExecutionFinishedEvent, lambda event: break_recorded.set())
         task = asyncio.create_task(s.run("go"))

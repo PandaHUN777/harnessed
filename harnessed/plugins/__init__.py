@@ -8,6 +8,7 @@ from .shell import BackgroundShell, Shell, ShellAction
 from .skills import Skills
 from .spill import Spill
 from .subagents import SubagentAction, Subagents
+from .tool_search import ToolSearch
 from .workspace import LocalWorkspace, WorkspaceBackends
 
 __all__ = [
@@ -26,6 +27,7 @@ __all__ = [
     "Spill",
     "SubagentAction",
     "Subagents",
+    "ToolSearch",
     "WorkspaceBackends",
     "when",
 ]

@@ -1,6 +1,6 @@
 # Contributing
 
-Use Python 3.12-3.14. Read [AGENTS.md](AGENTS.md) for repository conventions and
+Use Python 3.12-3.15. Read [AGENTS.md](AGENTS.md) for repository conventions and
 [development and CI](docs/contributing/development.md) for checks, docs maintenance
 and the release process.
 

@@ -24,7 +24,7 @@ from harnessed.kernel import (
     binding_plan,
     run_sync,
 )
-from harnessed.models import ToolCall, ToolDefinition, ToolResult, ToolStatus
+from harnessed.models import ToolCall, ToolDefinition, ToolKind, ToolResult, ToolStatus
 
 from .arguments import ToolArguments, tool_result_content
 from .availability import ToolAvailability, ToolExplanation
@@ -101,6 +101,8 @@ class ToolSpec:
     chain: ToolChain = ToolChain.CONTINUE
     presentation: ToolPresentation = ToolPresentation()
     envelope: tuple[type[BaseModel], ...] = ()
+    deferred: bool = False
+    kind: ToolKind = ToolKind.FUNCTION
 
     def __post_init__(self) -> None:
         if self.action is not None and not isinstance(self.action, StrEnum):
@@ -110,6 +112,9 @@ class ToolSpec:
         object.__setattr__(self, "metadata", ToolMetadata(self.metadata).values)
         object.__setattr__(self, "envelope", envelope_models(self.envelope))
         object.__setattr__(self, "chain", ToolChain(self.chain))
+        object.__setattr__(self, "kind", ToolKind(self.kind))
+        if self.deferred and self.kind is ToolKind.TOOL_SEARCH:
+            raise ValueError("The tool search tool cannot itself be deferred")
         if self.parallel and self.chain is ToolChain.STOP_AFTER:
             raise ValueError("STOP_AFTER tools must run sequentially")
         if self.description is not None and not isinstance(self.description, str):
@@ -372,6 +377,7 @@ class ToolRegistry:
         metadata: tuple[object, ...] = (),
         chain: ToolChain = ToolChain.CONTINUE,
         envelope: tuple[type[BaseModel], ...] = (),
+        deferred: bool = False,
     ) -> Callable[[F], F]: ...
 
     def tool(
@@ -395,6 +401,7 @@ class ToolRegistry:
         metadata: tuple[object, ...] = (),
         chain: ToolChain = ToolChain.CONTINUE,
         envelope: tuple[type[BaseModel], ...] = (),
+        deferred: bool = False,
     ):
         def register(callback):
             self.register(
@@ -415,6 +422,7 @@ class ToolRegistry:
                 metadata=metadata,
                 chain=chain,
                 envelope=envelope,
+                deferred=deferred,
             )
             return callback
 
@@ -443,6 +451,7 @@ class ToolRegistry:
         metadata: tuple[object, ...] = (),
         chain: ToolChain = ToolChain.CONTINUE,
         envelope: tuple[type[BaseModel], ...] = (),
+        deferred: bool = False,
     ) -> Disposer:
         spec = spec or ToolSpec(
             name=name,
@@ -460,6 +469,7 @@ class ToolRegistry:
             metadata=metadata,
             chain=chain,
             envelope=envelope,
+            deferred=deferred,
         )
         name, parallel = spec.name, spec.parallel
         resources, readonly, override = spec.resources, spec.readonly, spec.override
@@ -495,6 +505,8 @@ class ToolRegistry:
                 if spec.description is not None
                 else inspect.getdoc(callback) or "",
                 effective.schema,
+                deferred=spec.deferred,
+                kind=spec.kind,
             )
             declared = EnvelopeLayout.build(
                 definition, spec.envelope, reserved_names=effective.disabled
@@ -554,6 +566,8 @@ class ToolRegistry:
             raise ValueError("External tools use their definition's parameter schema")
         timeout_seconds = _TIMEOUT.validate_python(spec.timeout_seconds)
         spec = replace(spec, resources=resource_spec(spec.resources))
+        if spec.deferred:
+            definition = replace(definition, deferred=True)
         ToolScheduling(spec.parallel)
         existing = self._tools.get(definition.name, ())
         if existing and not spec.override:

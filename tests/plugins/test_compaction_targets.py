@@ -2,12 +2,12 @@ import pytest
 
 from harnessed import (
     Agent,
-    AgentLoop,
     Compaction,
     Context,
     FinalStepPolicy,
     Plugin,
     Service,
+    StepLimit,
     hook,
     tool,
 )
@@ -86,8 +86,11 @@ async def test_automatic_compaction_carries_fitting_notes_into_first_request_and
     model = ScriptedModel(["old", "retained", "answer"])
     agent = Agent(
         model=model,
-        loop=AgentLoop(max_steps=1, final_step=FinalStepPolicy.SUMMARIZE) if final_step else None,
-        plugins=[TaskMemory(), Service(TokenCounter, Characters())],
+        plugins=[
+            TaskMemory(),
+            Service(TokenCounter, Characters()),
+            *([StepLimit(max_steps=1, final_step=FinalStepPolicy.SUMMARIZE)] if final_step else []),
+        ],
         context=Context(
             compaction=Compaction(
                 trigger=lambda state: state.turns_since_compaction >= 2,

@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Self
 
 from harnessed.events import ApprovalRequestedEvent, DurableEvent, UserMessageEvent
-from harnessed.events.turn import FinalStepPolicy
+from harnessed.events.turn import FinalStepPolicy, TurnOutcome, TurnStartedEvent
 from harnessed.kernel import Bail, Emit, Waterfall
 from harnessed.kernel import Next as Next
 from harnessed.models import (
@@ -46,7 +46,7 @@ class StepDecision:
 
 
 @dataclass(frozen=True)
-class TurnProgress:
+class StepBudget:
     """Where the current step stands within its turn's step allowance.
 
     ``max_steps`` is the effective limit of the turn. Under
@@ -58,6 +58,14 @@ class TurnProgress:
     step: int
     max_steps: int
     final_step: FinalStepPolicy = FinalStepPolicy.NONE
+
+    @classmethod
+    def for_step(cls, start: TurnStartedEvent, step: int) -> Self | None:
+        """Read the recorded allowance, including when a turn resumes."""
+        limit = start.limits.max_steps
+        if limit is None:
+            return None
+        return cls(start.turn_id, step, limit, start.final_step)
 
     @property
     def remaining_steps(self) -> int:
@@ -75,10 +83,6 @@ class TurnProgress:
         return self.final_step is FinalStepPolicy.SUMMARIZE and self.step == self.max_steps
 
     @property
-    def is_turn_start(self) -> bool:
-        return self.step == 1
-
-    @property
     def last_tool_step(self) -> int:
         """The last step of this turn that offers tools."""
         if self.final_step is FinalStepPolicy.SUMMARIZE:
@@ -87,10 +91,20 @@ class TurnProgress:
 
 
 @dataclass(frozen=True)
+class BeforeNextStep(Bail[TurnOutcome]):
+    """Return an outcome to end a started turn before another step runs."""
+
+    session: SessionContext
+    step: int
+    budget: StepBudget | None
+
+
+@dataclass(frozen=True)
 class PreStep(Waterfall[StepDecision]):
     session: SessionContext
     messages: tuple[Message, ...]
-    progress: TurnProgress
+    step: int
+    budget: StepBudget | None = None
 
     @property
     def latest_user_text(self) -> str:
@@ -145,7 +159,8 @@ class PrepareRequest(Waterfall[ModelRequest]):
 
     session: SessionContext
     request: ModelRequest
-    progress: TurnProgress
+    step: int
+    budget: StepBudget | None = None
 
 
 class OutputDecision(StrEnum):

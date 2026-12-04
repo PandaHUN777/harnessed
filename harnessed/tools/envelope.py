@@ -4,7 +4,7 @@ import inspect
 import json
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from functools import cache
 from types import MappingProxyType
@@ -179,7 +179,7 @@ class EnvelopeLayout:
             del parameters["required"]
         if claims.definitions:
             parameters["$defs"] = claims.definitions
-        merged = ToolDefinition(definition.name, definition.description, parameters)
+        merged = replace(definition, parameters=parameters)
         return cls(
             merged,
             tuple(

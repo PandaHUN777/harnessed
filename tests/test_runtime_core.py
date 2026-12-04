@@ -5,13 +5,14 @@ from pydantic import ValidationError
 
 from harnessed import (
     Agent,
-    AgentLoop,
     Approvals,
     Context,
     Decision,
     Plugin,
+    ReActLoop,
     Service,
     SkillTools,
+    StepLimit,
     TokenEstimates,
     tool,
 )
@@ -28,7 +29,7 @@ from harnessed.testing import ScriptedModel, call
 
 def test_agent_arguments_expand_into_the_listed_plugins():
     approvals = Approvals(default=Decision.ALLOW)
-    loop = AgentLoop(max_steps=9)
+    loop = ReActLoop(max_parallel_tools=9)
     context = Context(max_tool_output_chars=512)
     app = Agent(model=ScriptedModel([]), loop=loop, approvals=approvals, context=context)
     assert [type(value) for value in app.plugins] == [
@@ -37,7 +38,7 @@ def test_agent_arguments_expand_into_the_listed_plugins():
         Context,
         PromptRenderer,
         Approvals,
-        AgentLoop,
+        ReActLoop,
         SkillTools,
     ]
     assert (app.plugins[2], app.plugins[4], app.plugins[5]) == (context, approvals, loop)
@@ -45,7 +46,7 @@ def test_agent_arguments_expand_into_the_listed_plugins():
     assert slots == ["model", None, "context", "prompt", "approvals", "loop", "skill_tools"]
     assert app.approvals is approvals
     assert app.loop is loop
-    assert loop.max_steps == 9
+    assert loop.config.max_parallel_tools == 9
     assert app.context.max_tool_output_chars == 512
     assert [plugin.slot for plugin in Agent().describe().plugins] == slots[1:]
     with pytest.raises(PluginConflict, match="approvals"):
@@ -53,7 +54,7 @@ def test_agent_arguments_expand_into_the_listed_plugins():
     with pytest.raises(ConfigError, match="must be a Loop"):
         Agent(loop=Approvals())  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValidationError):
-        AgentLoop(max_steps=True)
+        StepLimit(max_steps=True)
     with pytest.raises(ValidationError):
         Context(max_tool_output_chars=255)
 

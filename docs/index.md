@@ -20,6 +20,7 @@ See the [changelog](../CHANGELOG.md) for upgrade steps and earlier releases.
 | Build a live consumer with approvals | [Streaming](guides/streaming.md) |
 | Replace defaults or share services | [Plugins](guides/plugins.md) |
 | Connect MCP server tools | [MCP tools](guides/mcp.md) |
+| Send large tool sets without filling the context | [Tool search](guides/tool-search.md) |
 | Delegate tasks to specialist agents | [Subagents](guides/subagents.md) |
 | Provide instructions, facts or memories | [Context](guides/context.md) |
 | Load task instructions and resources on demand | [Skills](guides/skills.md) |
