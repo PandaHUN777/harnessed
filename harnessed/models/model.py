@@ -10,7 +10,7 @@ from pydantic import Field
 from pydantic.dataclasses import dataclass
 
 from .diagnostics import ModelDiagnostic
-from .messages import AssistantMessage, Message, ToolCall, ToolMessage
+from .messages import AssistantMessage, Message, TextPartRef, ToolCall, ToolMessage
 from .values import VALUE_CONFIG, JSONMapping, NonEmptyText
 
 
@@ -251,6 +251,7 @@ class ModelChunk:
     tool_call_start: ToolCallStart | None = None
     tool_call_delta: ToolCallDelta | None = None
     diagnostic: ModelDiagnostic | None = None
+    text_part: TextPartRef | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True, slots=True, config=VALUE_CONFIG)

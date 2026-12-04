@@ -248,7 +248,7 @@ class ModelSummarizer:
             raise SummaryError("Summarizer returned a tool call", response.usage)
         if response.stop_reason is not StopReason.END:
             raise SummaryError("Summarizer did not complete its response", response.usage)
-        summary = response.message.text.strip()
+        summary = response.message.answer_text.strip()
         if not summary:
             raise SummaryError("Summarizer returned an empty summary", response.usage)
         return Summary(summary, response.usage)

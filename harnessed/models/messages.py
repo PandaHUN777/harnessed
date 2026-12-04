@@ -42,6 +42,11 @@ class ContentKind(StrEnum):
     IMAGE_REFERENCE = "image_reference"
 
 
+class TextPurpose(StrEnum):
+    PROGRESS = "progress"
+    ANSWER = "answer"
+
+
 class ImageDetail(StrEnum):
     AUTO = "auto"
     LOW = "low"
@@ -133,6 +138,19 @@ class ApprovalResponse:
 class TextPart:
     text: str
     type: Literal[ContentKind.TEXT] = ContentKind.TEXT
+
+
+@dataclass(frozen=True, config=VALUE_CONFIG)
+class TextPartRef:
+    """Identity within one assistant message and the purpose supplied by its model."""
+
+    index: NonNegativeInt
+    purpose: TextPurpose | None = None
+
+
+@dataclass(frozen=True, config=VALUE_CONFIG)
+class AssistantTextPart(TextPart):
+    ref: TextPartRef = field(kw_only=True)
 
 
 @dataclass(frozen=True, config=VALUE_CONFIG)
@@ -290,12 +308,24 @@ class UserMessage(_PlainMessage, _NoCallID):
 @dataclass(frozen=True, config=VALUE_CONFIG)
 class AssistantMessage(_MessageText, _NoCallID):
     __hash__ = None
-    content: str = ""
+    content: str | tuple[AssistantTextPart, ...] = ""
     tool_calls: tuple[ToolCall, ...] = ()
     reasoning: str = ""
     id: str = field(default_factory=lambda: uuid4().hex, kw_only=True)
     provider_state: ProviderState | None = field(default=None, kw_only=True)
     role: Literal[Role.ASSISTANT] = field(default=Role.ASSISTANT, kw_only=True)
+
+    @property
+    def answer_text(self) -> str:
+        """Explicit answers, or unclassified text when the model supplied no answer label."""
+        if isinstance(self.content, str):
+            return self.content
+        purpose = (
+            TextPurpose.ANSWER
+            if any(item.ref.purpose is TextPurpose.ANSWER for item in self.content)
+            else None
+        )
+        return "\n".join(item.text for item in self.content if item.ref.purpose is purpose)
 
 
 @dataclass(frozen=True, config=VALUE_CONFIG)
