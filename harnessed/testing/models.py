@@ -16,6 +16,7 @@ from harnessed.models import (
     StopReason,
     ToolCall,
 )
+from harnessed.models.assistant_text import AssistantTextBuffer
 from harnessed.tools.references import ToolReference, call_arguments, tool_reference
 
 
@@ -89,20 +90,29 @@ class CallbackModel:
             return stream.response()
 
 
+def _response_chunks(response: ModelResponse) -> Iterable[ModelChunk]:
+    message = response.message
+    if isinstance(message.content, str):
+        yield ModelChunk(text=message.content, reasoning=message.reasoning)
+    else:
+        if message.reasoning:
+            yield ModelChunk(reasoning=message.reasoning)
+        for item in message.content:
+            yield ModelChunk(text=item.text, text_part=item.ref)
+    for call in message.tool_calls:
+        yield ModelChunk(tool_call=call)
+    yield ModelChunk(usage=response.usage, stop_reason=response.stop_reason)
+
+
 class _Stream:
     def __init__(
         self, chunks: ModelResponse | Iterable[ModelChunk] | AsyncIterator[ModelChunk]
     ) -> None:
         self._provided = chunks if isinstance(chunks, ModelResponse) else None
         if isinstance(chunks, ModelResponse):
-            message = chunks.message
-            chunks = (
-                ModelChunk(text=message.text, reasoning=message.reasoning),
-                *(ModelChunk(tool_call=call) for call in message.tool_calls),
-                ModelChunk(usage=chunks.usage, stop_reason=chunks.stop_reason),
-            )
+            chunks = _response_chunks(chunks)
         self._chunks = chunks if isinstance(chunks, AsyncIterator) else iter(chunks)
-        self._text: list[str] = []
+        self._text = AssistantTextBuffer()
         self._reasoning: list[str] = []
         self._calls = []
         self._usage: ModelUsage | None = None
@@ -126,7 +136,7 @@ class _Stream:
         except (StopIteration, StopAsyncIteration):
             self._response = self._provided or ModelResponse(
                 AssistantMessage(
-                    "".join(self._text),
+                    self._text.content(),
                     tuple(self._calls),
                     reasoning="".join(self._reasoning),
                 ),
@@ -134,7 +144,7 @@ class _Stream:
                 self._stop_reason or (StopReason.TOOL_CALLS if self._calls else StopReason.END),
             )
             raise StopAsyncIteration from None
-        self._text.append(chunk.text)
+        self._text.append(chunk.text, chunk.text_part)
         self._reasoning.append(chunk.reasoning)
         if chunk.tool_call is not None:
             self._calls.append(chunk.tool_call)

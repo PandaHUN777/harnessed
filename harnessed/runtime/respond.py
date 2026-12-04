@@ -20,6 +20,7 @@ from harnessed.models import (
     ToolCall,
     model_diagnostics,
 )
+from harnessed.models.assistant_text import AssistantTextBuffer
 from harnessed.sessions import SessionContext
 from harnessed.sessions.log import SessionLog
 from harnessed.tracing import Span, span
@@ -73,17 +74,9 @@ class ModelResponder:
     ) -> AssistantMessage:
         message_id = uuid4().hex
         calls: list[ToolCall] = []
-        text: list[str] = []
+        text = AssistantTextBuffer()
         reasoning: list[str] = []
         stream: ModelStream | None = None
-
-        def message() -> AssistantMessage:
-            return AssistantMessage(
-                "".join(text),
-                tuple(calls),
-                reasoning="".join(reasoning),
-                id=message_id,
-            )
 
         try:
             transport = await self.log.resolve_request(request)
@@ -105,8 +98,8 @@ class ModelResponder:
                         or chunk.tool_call_delta
                     ):
                         diagnostics.partial = True
-                    if chunk.text or chunk.reasoning:
-                        text.append(chunk.text)
+                    text.append(chunk.text, chunk.text_part)
+                    if chunk.reasoning:
                         reasoning.append(chunk.reasoning)
                     if chunk.tool_call is not None:
                         calls.append(chunk.tool_call)
@@ -116,10 +109,14 @@ class ModelResponder:
             if stream is not None and (usage := stream.usage) is not None:
                 trace.set_attribute("usage", usage)
                 await self.log.append(ModelUsageRecordedEvent(usage, request_id=request_id))
-            if text or reasoning:
-                trace.set_attribute("output", message())
+            partial_content = text.content()
+            if partial_content or reasoning:
+                partial = AssistantMessage(
+                    partial_content, tuple(calls), reasoning="".join(reasoning), id=message_id
+                )
+                trace.set_attribute("output", partial)
                 await self.log.append(
-                    AssistantMessageEvent(message(), request_id=request_id, interrupted=True)
+                    AssistantMessageEvent(partial, request_id=request_id, interrupted=True)
                 )
             raise
         trace.set_attribute("usage", response.usage)
@@ -137,8 +134,10 @@ class ModelResponder:
 
     async def _publish_deltas(self, message_id: str, chunk: ModelChunk) -> None:
         """Publish a chunk's transient text, reasoning and tool-call generation deltas."""
-        if chunk.text:
-            await self.log.publish(TextDeltaEvent(message_id, chunk.text))
+        if chunk.text or chunk.text_part is not None:
+            await self.log.publish(
+                TextDeltaEvent(message_id, chunk.text, text_part=chunk.text_part)
+            )
         if chunk.reasoning:
             await self.log.publish(ReasoningDeltaEvent(message_id, chunk.reasoning))
         if chunk.tool_call_start is not None:

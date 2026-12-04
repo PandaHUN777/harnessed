@@ -4,6 +4,41 @@ Harnessed uses the [PydanticAI Direct API](https://ai.pydantic.dev/direct/). It
 retains its own loop, tool registry, policies and session log. There is no second
 native HTTP client, retry base class or SSE parser to configure.
 
+## Assistant text in streams and results
+
+A model can emit a progress update and an answer in the same step. Each
+`TextDeltaEvent` carries a `text_part` when the model identifies the part.
+Its `index` belongs to the event's `message_id`. Deltas with the same index
+extend that part. Its optional `purpose` is `TextPurpose.PROGRESS` or
+`TextPurpose.ANSWER`. OpenAI Responses supplies this distinction through
+assistant message phases. Other models can stream plain text and leave the
+purpose unspecified.
+
+For example, a voice client can skip explicitly marked progress while speaking
+ordinary text as it arrives:
+
+```python
+from harnessed.events import TextDeltaEvent
+from harnessed.models import TextPurpose
+
+async with session.stream("What is the temperature?") as stream:
+    async for event in stream:
+        if isinstance(event, TextDeltaEvent):
+            if event.text_part is None or event.text_part.purpose is not TextPurpose.PROGRESS:
+                await speak(event.text)
+```
+
+A completed or interrupted `AssistantMessage` stores plain text or an ordered
+tuple of `AssistantTextPart` values in `content`. Its `text` includes all
+visible parts. Its `answer_text` joins explicitly marked answer parts with a
+newline, falling back to unmarked parts if there is no explicit answer. A
+progress-only message has empty answer text. `RunResult.text` and native
+structured-output validation use this same projection. Tool calls, reasoning
+and the loop's decision to continue have their own contracts.
+
+Existing sessions with string content remain readable. Upgrade readers before
+writing multipart assistant messages in a mixed-version deployment.
+
 ## Choose a model
 
 Start with a `provider:model` string. Harnessed selects the PydanticAI adapter
