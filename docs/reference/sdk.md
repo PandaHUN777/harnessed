@@ -502,8 +502,9 @@ these settings once, and `ModelRequestedEvent.model` records the selected
 
 ## System prompt composition
 
-`Plugin.instructions() -> SystemPrompt` is the single plugin instruction contract.
-The base method returns an empty document. Overrides synchronously derive actual
+`Plugin.instructions() -> str | SystemPrompt` is the single plugin instruction
+contract. Text is one untitled section, the same as `SystemPrompt(text)`. The
+base method returns an empty document. Overrides synchronously derive actual
 content from recipe configuration, without services or activation state.
 
 `SystemPrompt(*parts, format=PromptFormat.PLAIN)` is an immutable content document.
@@ -721,7 +722,6 @@ Each name has one import home:
 | class Capability(Plugin, provides=True) | Publish the mount under the declaring class; provides=Key selects another key |
 | Plugin.create_instance() | Customize fresh instance construction; defaults to replaying explicit constructor arguments |
 | Plugin.instructions() | Synchronous provider of a `SystemPrompt` derived from configuration. An empty document contributes no block |
-| Plugin.with_tool(method, *, description=..., parameters=...) | Return a recipe copy with a configured tool description and model-facing fields. `harnessed.tools.Param` accepts `description`, `default`, `ge` and `le` |
 | Plugin.skills() | Synchronous provider of `SkillSource` values, derived from configuration. Folder paths must be absolute |
 | Plugin.mcp_servers() | Synchronous provider of MCP recipes. Each activation owns its connections and remote tools. See the [MCP guide](../guides/mcp.md#bring-servers-with-a-plugin) |
 | Plugin.setup(scope: PluginScope) / teardown(scope: PluginScope) | Async activation lifecycle; dependencies bind first and cleanup remains framework-owned |

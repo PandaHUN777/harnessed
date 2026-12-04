@@ -92,13 +92,23 @@ async def test_configuration_is_not_recomputed_per_session():
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("value", ["text", None, Instructions(text="text"), 42])
-def test_plugin_provider_must_return_a_document(value):
+async def test_plugin_text_is_one_untitled_section():
+    class Calculator(Plugin):
+        def instructions(self) -> str:
+            return "Use add."
+
+    agent = Agent(instructions="Role.", plugins=[Calculator()])
+    assert await agent.prompt.render() == "Role.\n\nUse add."
+    assert "Calculator.instructions" in str(agent.prompt)
+
+
+@pytest.mark.parametrize("value", [None, Instructions(text="text"), 42])
+def test_plugin_provider_must_return_text_or_a_document(value):
     class Invalid(Plugin):
         def instructions(self):
             return value
 
-    with pytest.raises(TypeError, match=r"Invalid.instructions.*SystemPrompt"):
+    with pytest.raises(TypeError, match=r"Invalid.instructions.*text or a SystemPrompt"):
         Agent(plugins=[Invalid()])
 
 

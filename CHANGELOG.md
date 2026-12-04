@@ -22,6 +22,15 @@ Version-specific breaking changes and upgrade instructions are recorded below.
   `event.progress` can use `event.step` for the step number and
   `event.budget` for the optional finite allowance. `BeforeNextStep` lets a
   plugin end the turn before another model call.
+- `Plugin.with_tool(...)`, `harnessed.tools.Param` and
+  `harnessed.tools.ToolOverride` have been removed. A plugin's tools are
+  configured only by its author: declare the description and parameter
+  defaults and bounds on the `@tool` method, expose a `PluginConfig` field or
+  `parameter_fields` for settings applications choose, or subclass the plugin
+  and redeclare the tool.
+- `Plugin.instructions()` may return a string. Text is one untitled section,
+  the same as `SystemPrompt(text)`; return a `SystemPrompt` for titled sections
+  or a prompt format.
 
 ## 0.33.0 (2026-12-04)
 

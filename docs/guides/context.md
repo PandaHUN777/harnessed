@@ -25,6 +25,14 @@ class Observe(Plugin[ObserveConfig], slot="browser.observe"):
         )
 ```
 
+Return a string when the block is a single paragraph:
+
+```python
+class Calculator(Plugin):
+    def instructions(self) -> str:
+        return "Use add for arithmetic instead of calculating mentally."
+```
+
 The base method returns an empty document. Override it only when the capability
 provides instructions. Static text can live in module constants; configuration
 helpers can return content too. The method returns actual content, never section

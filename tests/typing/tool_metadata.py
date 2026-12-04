@@ -6,7 +6,6 @@ from harnessed.hooks import ExecuteTool, Next, PreStep, ReviewToolResult, ToolPo
 from harnessed.kernel import hook
 from harnessed.models import ToolResult
 from harnessed.tools import (
-    Param,
     ToolAnnotations,
     ToolChain,
     ToolIcon,
@@ -51,10 +50,6 @@ class Tools(Plugin):
             assert_type(event.tool.presentation.icons, tuple[ToolIcon, ...])
             assert_type(event.tool.presentation.annotations, ToolAnnotations | None)
         return await next_()
-
-
-assert_type(Tools().with_tool(Tools.switch, description="Switch to another workspace"), Tools)
-assert_type(Param(default=0.15, le=1), Param)
 
 
 def inspect_hooks(policy: ToolPolicy, review: ReviewToolResult, step: PreStep) -> None:
