@@ -5,7 +5,7 @@ change in minor releases before 1.0. See the
 [compatibility policy](docs/releases.md).
 Version-specific breaking changes and upgrade instructions are recorded below.
 
-## 0.34.0 (Unreleased)
+## 0.34.0 (2026-12-05)
 
 ### Added
 

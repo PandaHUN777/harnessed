@@ -4,7 +4,7 @@ Harnessed 0.x is alpha software. The [changelog](../CHANGELOG.md) records the
 version history and upgrade instructions. Published artifacts are listed in
 [GitHub releases](https://github.com/mathisarends/harnessed/releases).
 
-## 0.34.0 (Unreleased)
+## 0.34.0 (2026-12-05)
 
 `ReActLoop` replaces `AgentLoop` and makes step limits opt-in through
 `StepLimit`. Assistant messages preserve progress and answer parts, and
