@@ -5,32 +5,61 @@ change in minor releases before 1.0. See the
 [compatibility policy](docs/releases.md).
 Version-specific breaking changes and upgrade instructions are recorded below.
 
-## Unreleased
+## 0.34.0 (Unreleased)
 
-- Assistant messages with multiple text parts or an explicit text purpose can now
-  have tuple `content`. Use `message.text` for the transcript and
-  `message.answer_text` for the answer. Stream consumers can distinguish parts
-  through `TextDeltaEvent.text_part`. Upgrade session readers before writers
-  when rolling this change out across different versions.
+### Added
 
-- `Agent()` now uses `ReActLoop()` and can run beyond 32 steps. Rename
-  `AgentLoop` imports to `ReActLoop` and move `max_steps` and `final_step`
-  to a `StepLimit` plugin. To retain the former default, mount
-  `StepLimit(max_steps=32)`. Per-run `max_steps` still takes precedence.
-- Custom loops call `await turn.start()` and handle `None` from `turn.step()`
-  as an ended turn. A resumed turn uses its recorded limits. Hooks that read
-  `event.progress` can use `event.step` for the step number and
-  `event.budget` for the optional finite allowance. `BeforeNextStep` lets a
-  plugin end the turn before another model call.
-- `Plugin.with_tool(...)`, `harnessed.tools.Param` and
-  `harnessed.tools.ToolOverride` have been removed. A plugin's tools are
-  configured only by its author: declare the description and parameter
-  defaults and bounds on the `@tool` method, expose a `PluginConfig` field or
-  `parameter_fields` for settings applications choose, or subclass the plugin
-  and redeclare the tool.
-- `Plugin.instructions()` may return a string. Text is one untitled section,
-  the same as `SystemPrompt(text)`; return a `SystemPrompt` for titled sections
-  or a prompt format.
+- `StepLimit` sets a turn's step budget and optional final summary. The
+  `BeforeNextStep` hook lets a plugin end a turn before another model call.
+- Assistant messages preserve individual text parts. OpenAI Responses can
+  label them as progress or answers. `TextDeltaEvent.text_part` identifies
+  each part, and `RunResult.text` and native structured output use the answer
+  projection. See [assistant text](docs/guides/models.md#assistant-text-in-streams-and-results).
+- `Plugin.instructions()` accepts a string as one untitled section.
+  `SystemPrompt` still supports titled sections and prompt formats.
+
+### Changed
+
+- **Breaking:** `ReActLoop` replaces `AgentLoop`. `Agent` has no default
+  step limit. Custom loops and step hooks use the new budget contract below.
+- **Breaking:** Removed `Plugin.with_tool()`, `Plugin.tool_override()`,
+  `harnessed.tools.Param` and `harnessed.tools.ToolOverride`.
+
+### Fixed
+
+- Retained skill instructions appear after system messages and before the
+  conversation, so the latest user input or tool result keeps its place at
+  the end of the dialogue. See [retained skills](docs/guides/skills.md#inspect-and-retain).
+
+### Upgrade from 0.33.0
+
+1. Import `ReActLoop` and `StepLimit` from `harnessed`. Keep settings such as
+   `tool_timeout_seconds` and `max_parallel_tools` on `ReActLoop`. Move
+   `max_steps` and `final_step` to a `StepLimit` in the plugin list.
+   Add `StepLimit(max_steps=32)` to retain the old default. A `max_steps=`
+   passed to `run()` still overrides the plugin's limit for that turn. See
+   [step limits and summaries](docs/guides/sessions.md#step-progress-and-a-reserved-summary).
+2. In custom loops, call `await turn.start()` without arguments and stop
+   when `await turn.step()` returns `None`. Resuming a turn uses its recorded
+   limits. Replace `TurnProgress` and `event.progress` in step hooks with
+   `event.step` and `event.budget`. Check for `None` before reading the budget.
+   Import `StepBudget` from `harnessed.hooks` if you need to annotate it.
+   See [custom loops](docs/reference/sdk.md#loop).
+3. Replace `with_tool()` overrides with descriptions, defaults and bounds on
+   the declared `@tool` method. For settings callers can choose, expose them
+   through the plugin's `PluginConfig` and use `parameter_fields` for
+   configuration-dependent field metadata. To customize a third-party plugin
+   without a configuration option, subclass it and redeclare the tool. See
+   [tool declarations](docs/guides/tools.md).
+4. Replace string operations on `AssistantMessage.content` with `message.text`
+   for a transcript or `message.answer_text` for the answer. Code that needs
+   part boundaries can handle the tuple of `AssistantTextPart` values directly
+   or group streamed deltas by `message_id` and `text_part.index` when a part
+   is present. See [assistant text](docs/guides/models.md#assistant-text-in-streams-and-results).
+5. Reopen existing sessions and audit logs directly. Upgrade readers before
+   writers in a staged rollout because 0.33.0 rejects multipart assistant
+   messages. Keep a pre-upgrade copy for rollback. See the
+   [session migration guide](docs/guides/sessions.md#read-compatibility-and-offline-migration).
 
 ## 0.33.0 (2026-12-04)
 

@@ -4,6 +4,14 @@ Harnessed 0.x is alpha software. The [changelog](../CHANGELOG.md) records the
 version history and upgrade instructions. Published artifacts are listed in
 [GitHub releases](https://github.com/mathisarends/harnessed/releases).
 
+## 0.34.0 (Unreleased)
+
+`ReActLoop` replaces `AgentLoop` and makes step limits opt-in through
+`StepLimit`. Assistant messages preserve progress and answer parts, and
+plugins declare tool configuration on their tool methods. Existing sessions
+open directly. Upgrade readers before writers for multipart assistant content.
+See the [upgrade guide from 0.33.0](../CHANGELOG.md#upgrade-from-0330).
+
 ## 0.33.0 (2026-12-04)
 
 [Host binding](reference/sdk.md#host) lets an application share plugin resources

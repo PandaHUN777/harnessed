@@ -341,6 +341,14 @@ nested SDK documents. A store that returns snapshot and journal documents via
 `StoredSession` uses the same readers. Opening current-format data takes the
 ordinary typed JSON validation path. Reading performs no storage writes.
 
+Harnessed 0.34.0 reads session and audit data from 0.33.0 using the existing
+document versions. Reopen with `agent.session(state=...)` or with `id=` and
+`store=` as before. In a staged rollout, upgrade session and audit readers
+before writers. A 0.33.0 reader expects assistant message content to be a
+string and rejects the arrays written for multipart messages. Keep a copy of
+the pre-upgrade data for rollback. See the
+[0.34.0 upgrade notes](../../CHANGELOG.md#upgrade-from-0330).
+
 Harnessed 0.33.0 opens sessions written by 0.32.1 directly. A runner from
 `host.bind(agent)` accepts the same `state=`, `id=` and `store=` arguments as
 the standalone agent. Choose where to open a session based on the services it
